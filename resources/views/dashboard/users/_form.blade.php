@@ -10,6 +10,8 @@
     $actor = auth()->user();
     $grantable = $actor->ownedAbilities();
     $ownBranchOnly = $actor->isBranchUser() && ! $actor->super_admin;
+    // لا يغير المستخدم فرعه ولا ملف أعمدته (عدا المدير العام)
+    $ownAccessLocked = $user->exists && $user->is($actor) && ! $actor->super_admin;
 @endphp
 <div class="rec-form rec-form--page">
     <div class="rec-form__body">
@@ -41,7 +43,10 @@
 
                 <div class="form-group col-md-4">
                     <label for="branch_id">الفرع</label>
-                    <select name="branch_id" id="branch_id" class="form-control">
+                    @if ($ownAccessLocked)
+                        <input type="hidden" name="branch_id" value="{{ $user->branch_id }}">
+                    @endif
+                    <select name="branch_id" id="branch_id" class="form-control" @disabled($ownAccessLocked)>
                         @unless ($ownBranchOnly)
                         <option value="">بدون فرع (مستخدم عادي)</option>
                         @endunless
@@ -54,7 +59,10 @@
 
                 <div class="form-group col-md-4">
                     <label for="column_profile_id">ملف الأعمدة</label>
-                    <select name="column_profile_id" id="column_profile_id" class="form-control">
+                    @if ($ownAccessLocked)
+                        <input type="hidden" name="column_profile_id" value="{{ $user->column_profile_id }}">
+                    @endif
+                    <select name="column_profile_id" id="column_profile_id" class="form-control" @disabled($ownAccessLocked)>
                         <option value="">بدون ملف (كل الأعمدة)</option>
                         @foreach (\Illuminate\Support\Facades\Schema::hasTable('column_profiles') ? \App\Models\ColumnProfile::orderBy('name')->get() : [] as $profile)
                             <option value="{{ $profile->id }}" @selected(old('column_profile_id', $user->column_profile_id) == $profile->id)>{{ $profile->name }}{{ $profile->restricted ? ' (مقيّد)' : '' }}</option>

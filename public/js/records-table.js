@@ -19,7 +19,13 @@
                 return s;
             }
             var state = newState();
-            var jumpToLast = true;
+            // startOnLastPage: false يبقي الجدول على الصفحة الأولى (الافتراضي: القفز لآخر صفحة)
+            var openLast = config.startOnLastPage !== false;
+            var jumpToLast = openLast;
+            // params: معاملات إضافية (كائن أو دالة) تُرسل مع طلبات الجدول وقوائم الفلاتر والتصدير
+            function extraParams() { return $.extend({}, typeof config.params === 'function' ? config.params() : config.params); }
+            // يبلغ من يهمه بتغير البحث أو الفلاتر
+            function announce() { $table.trigger('rec:state', [$.extend(true, {}, state)]); }
             var requests = {};
             var timers = {};
 
@@ -54,7 +60,7 @@
             }
             // أي تغيير فلترة/سنة/حجم صفحة: نرجع للصفحة الأولى (resetPaging) ثم نقفز لآخر صفحة بعد وصول العدد الجديد؛
             // بدون ذلك يبقى start القديم (مثلاً 2500) فيرجع السيرفر صفحة فاضية رغم أن النتيجة سجل واحد.
-            function reloadLast() { jumpToLast = true; table.ajax.reload(null, true); }
+            function reloadLast() { jumpToLast = openLast; table.ajax.reload(null, true); announce(); }
             function reset() {
                 state = newState();
                 $('#records-year').val('all'); $('#records-q').val('');
@@ -82,10 +88,10 @@
                 var filters = $.extend({}, state.filters); delete filters[col]; // مثل Excel: قائمة قيم العمود تضيق حسب فلاتر الأعمدة الأخرى (وليس فلتر العمود نفسه)
                 if (requests[col]) requests[col].abort();
                 var token = Date.now(); $menu.data('rec-token', token);
-                var params = {
+                var params = $.extend(extraParams(), {
                     column: col, archived: config.archived, year: state.year, q: query,
                     filters: JSON.stringify(filters), from_date: state.from_date, to_date: state.to_date
-                };
+                });
                 params[range.from] = state[range.from]; params[range.to] = state[range.to];
                 requests[col] = $.getJSON(config.urls.filterOptions, params)
                     .done(function (json) {
@@ -105,6 +111,7 @@
                 },
                 language: $.extend({ emptyTable: 'لا توجد سجلات مطابقة', zeroRecords: 'لا توجد سجلات مطابقة' }, { url: config.languageUrl }),
                 ajax: { url: config.urls.index, data: function (data) {
+                    $.extend(data, extraParams());
                     data.year = state.year; data.q = state.q; data.filters = JSON.stringify(state.filters);
                     data.from_date = state.from_date; data.to_date = state.to_date; data[range.from] = state[range.from]; data[range.to] = state[range.to];
                 } },
@@ -270,6 +277,8 @@
                 .on('click.recfilter', '#excel-export, #print-report', function (event) {
                     event.preventDefault();
                     var isExcel = this.id === 'excel-export', $form = isExcel ? $('#exportExcelForm') : $('#printReport form');
+                    $form.find('.rec-extra-param').remove();
+                    $.each(extraParams(), function (name, value) { $('<input>', { type: 'hidden', 'class': 'rec-extra-param', name: name, value: value }).appendTo($form); });
                     $form.find('input[name="data"], input[name="filters"], input[name="archived"], input[name="year"], input[name="q"], input[name="from_date"], input[name="to_date"], input[name="' + range.from + '"], input[name="' + range.to + '"]').remove();
                     $('<input>', { type: 'hidden', name: 'filters', value: JSON.stringify(state.filters) }).appendTo($form);
                     $('<input>', { type: 'hidden', name: 'archived', value: config.archived }).appendTo($form);
@@ -316,7 +325,7 @@
     };
 
     // ===== عمود موافقة الإدارة =====
-    // opts: { canManage: bool, url: '.../records/:id/management', csrf: '...' }
+    // opts: { canManage: bool, url: '.../records/:id/management', csrf: '...', showServerError: bool }
     var MGMT = {
         '': { label: 'لم يحدد', cls: 'gray' },
         pending: { label: 'قيد الانتظار', cls: 'amber' },
@@ -351,7 +360,13 @@
                     c.$td.html(html(d));
                     RecordsTable.toast('تم حفظ موافقة الإدارة');
                 })
-                .fail(function () { if (onFail) onFail(); RecordsTable.toast('تعذر حفظ موافقة الإدارة', 'error'); });
+                .fail(function (xhr) {
+                    if (onFail) onFail();
+                    // showServerError: عرض سبب الرفض من السيرفر (مثل «بانتظار رد المكتب»)
+                    var errors = opts.showServerError && xhr && xhr.status === 422 && xhr.responseJSON && xhr.responseJSON.errors;
+                    var reason = errors ? $.map(errors, function (messages) { return messages[0]; })[0] : null;
+                    RecordsTable.toast(reason || 'تعذر حفظ موافقة الإدارة', 'error');
+                });
         }
         var $pop = null, popCtx = null;
         function closePop() { if ($pop) $pop.remove(); $pop = null; popCtx = null; }

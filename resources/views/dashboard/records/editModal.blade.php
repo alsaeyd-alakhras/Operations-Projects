@@ -198,22 +198,20 @@
             <div class="form-group col-md-6">
                 <x-form.input type="text" name="notes_2" label="ملاحظات ثانوية" :disabled="$locked('notes_2')" />
             </div>
-            <div class="form-group col-md-3">
-                <label class="rec-check" for="done"><input type="checkbox" name="done" id="done" {{ $locked('done') ? 'disabled' : '' }}> تمت العملية</label>
+            {{-- لا تظهر عند الإضافة، وتحتاج صلاحية «تمت العملية» --}}
+            <div class="form-group col-md-3 editForm">
+                <label class="rec-check" for="done"><input type="checkbox" name="done" id="done" {{ $locked('done') || ! auth()->user()->can('done', \App\Models\Record::class) ? 'disabled' : '' }}> تمت العملية</label>
             </div>
             <div class="form-group col-md-3 editForm">
                 <x-form.input name="user_name" label="اسم المستخدم"  disabled />
             </div>
+            @include('dashboard.records.partials.consent-form')
         </div>
     </section>
 </div>
 
 <div class="rec-form__foot" id="btns_form">
-    @can('import','App\\Models\Record')
-    @if (!auth()->user()->isBranchUser())
-    <button type="button" class="rec-btn" id="import_excel_btn"><i class="fe fe-upload"></i> رفع ملف اكسيل</button>
-    @endif
-    @endcan
+    @include('dashboard.records.partials.import-form-button')
     <button type="button" class="rec-btn" data-dismiss="modal"><i class="fe fe-x"></i> إلغاء</button>
     <button type="button" id="update" class="btn rec-btn rec-btn--primary"><i class="fe fe-check"></i> حفظ التعديلات</button>
 </div>

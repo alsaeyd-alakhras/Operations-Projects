@@ -31,6 +31,36 @@ class FinancierController extends Controller
         return view('dashboard.financiers.index', compact('financiers','archiveEnable'));
     }
 
+    /** قيم عمود للفلتر: لم تُنفذ بعد (خطة 2.7). */
+    public function filterOptions()
+    {
+        abort(501);
+    }
+
+    /** تصدير Excel حسب الفلتر: لم يُنفذ بعد. */
+    public function export()
+    {
+        abort(501);
+    }
+
+    /** أرقام في السجلات بدون ممول: لم تُنفذ بعد. */
+    public function orphans()
+    {
+        abort(501);
+    }
+
+    /** إنشاء ممول لرقم بدون ممول (لا يلمس السجلات): لم يُنفذ بعد. */
+    public function storeOrphan()
+    {
+        abort(501);
+    }
+
+    /** الرقم المقترح والتنبيه برقم مستخدم: لم يُنفذ بعد. */
+    public function checkNumber()
+    {
+        abort(501);
+    }
+
     /**
      * Show the form for creating a new resource.
      */

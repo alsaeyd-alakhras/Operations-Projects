@@ -22,8 +22,9 @@
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="CACHE_STORE" value="array"/>
-        <!-- قاعدة الاختبار فقط: force يمنع أي متغير بيئة أو .env من توجيه الاختبارات للقاعدة الحقيقية (انظر tests/TestCase.php) -->
-        <env name="DB_DATABASE" value="operations-projects-test" force="true"/>
+        <!-- قاعدة الاختبار الافتراضية. متغير البيئة DB_DATABASE يغيرها (قاعدة لكل عملية متوازية)،
+             وtests/TestCase.php يرفض أي قاعدة لا ينتهي اسمها بـ -test -->
+        <env name="DB_DATABASE" value="operations-projects-test"/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="QUEUE_CONNECTION" value="sync"/>

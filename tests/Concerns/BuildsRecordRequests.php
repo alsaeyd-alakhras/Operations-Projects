@@ -43,6 +43,8 @@ trait BuildsRecordRequests
             'income_status' => 'unemployed',
             'family_burden' => 'high',
             'distributed' => 1,
+            // «مريض قديم»: بلا جهة ترشيح
+            'nomination_source' => null,
         ]);
     }
 
@@ -59,6 +61,29 @@ trait BuildsRecordRequests
             'doctor' => 'طبيب جديد',
             'amount' => '2000',
         ];
+    }
+
+    /** كل الحقول الإجبارية للسجل الجديد (App\Support\RecordRules::forNew) بقيم صحيحة. */
+    protected function strictPayload(array $extra = []): array
+    {
+        return $this->requiredPayload($extra + [
+            'branch_id' => $extra['branch_id'] ?? $this->branch()->id,
+            'address' => 'العنوان الحالي',
+            'displacement_address' => 'العنوان السابق',
+            'displacement_status' => 'resident_safe',
+            'income_status' => 'unemployed',
+            'family_burden' => 'none',
+            'nomination_source' => 'yafa_secretariat',
+        ]);
+    }
+
+    /** ما ترسله نافذة التعديل: قيم السجل الحالية للحقول الأساسية، مع ما تغيره. */
+    protected function formPayload(Record $record, array $changes = []): array
+    {
+        $current = $this->freshRecord($record)->getAttributes();
+        $fields = ['name', 'date', 'patient_ID', 'age', 'phone_number1', 'operation', 'doctor', 'amount', 'branch_id', 'address', 'displacement_address', 'displacement_status', 'income_status', 'family_burden'];
+
+        return $changes + array_intersect_key($current, array_flip($fields));
     }
 
     protected function branch(): Branch
@@ -79,6 +104,15 @@ trait BuildsRecordRequests
     protected function updateRecord(User $user, Record $record, array $data): TestResponse
     {
         return $this->ajaxAs($user)->put(route('records.update', $record->id), $data);
+    }
+
+    /** إعدادات RecordsPage.config المرسلة لسكربتات صفحة الجدول. */
+    protected function pageConfig(User $user, string $url): array
+    {
+        $html = $this->actingAs($user)->get($url)->assertOk()->getContent();
+        $this->assertSame(1, preg_match('/RecordsPage\.config = (\{.*?\});<\/script>/s', $html, $match), 'إعدادات الصفحة غير موجودة');
+
+        return json_decode($match[1], true, flags: JSON_THROW_ON_ERROR);
     }
 
     protected function assertRecordHas(Record $record, array $expected): void

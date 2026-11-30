@@ -3,11 +3,13 @@
 namespace App\Models;
 
 use App\Observers\RecordObserver;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
+use App\Services\RecordWorkflow;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 
 class Record extends Model
 {
@@ -26,6 +28,9 @@ class Record extends Model
         'rejected' => 'مرفوض',
     ];
 
+    /** قيم الإدارة التي تُعد قراراً («قيد الانتظار» ليست قراراً). */
+    public const MANAGEMENT_DECISIONS = ['approved', 'rejected'];
+
     public const INCOME_STATUSES = [
         'unemployed' => 'عاطل عن العمل',
         'gaza_gov_or_daily' => 'موظف في حكومة غزة أو عامل يومي',
@@ -36,7 +41,52 @@ class Record extends Model
     public const FAMILY_BURDENS = [
         'high' => 'عبء اجتماعي مرتفع',
         'medium' => 'عبء اجتماعي متوسط',
+        'none' => 'لا يوجد عبء خاص',
     ];
+
+    /** جهة الترشيح. القيمة الفارغة = سجل قديم (كل سجل جديد يأخذ قيمة). */
+    public const NOMINATION_SOURCES = [
+        'yafa_secretariat' => 'سكرتاريا يافا',
+        'institution' => 'مؤسسة',
+    ];
+
+    public const SOURCE_SECRETARIAT = 'yafa_secretariat';
+
+    public const SOURCE_INSTITUTION = 'institution';
+
+    public const STAGE_NEW = 'new';
+
+    public const STAGE_NOMINATION = 'nomination';
+
+    public const STAGE_DONE = 'done';
+
+    public const STAGE_REJECTED = 'rejected';
+
+    public const STAGE_ARCHIVED = 'archived';
+
+    /** الصفحات الخمس (المفتاح => التسمية) بترتيب عرضها. */
+    public const STAGES = [
+        self::STAGE_NEW => 'جديد',
+        self::STAGE_NOMINATION => 'الترشيح',
+        self::STAGE_DONE => 'تم التنفيذ',
+        self::STAGE_REJECTED => 'تم الرفض',
+        self::STAGE_ARCHIVED => 'الأرشيف',
+    ];
+
+    public const STAGE_ROUTES = [
+        self::STAGE_NEW => 'records.index',
+        self::STAGE_NOMINATION => 'records.nomination',
+        self::STAGE_DONE => 'records.done',
+        self::STAGE_REJECTED => 'records.rejected',
+        self::STAGE_ARCHIVED => 'records.archived',
+    ];
+
+    /** حقول المسار: لا تُكتب من الطلبات إلا عبر RecordWorkflow. */
+    public const WORKFLOW_FIELDS = ['done', 'branch_id', 'eligible', 'branch_notes', 'management_status', 'management_notes', 'nomination_source'];
+
+    public const CONSENT_DISK = 'local';
+
+    public const CONSENT_DIRECTORY = 'consents';
 
     /** قيم لا يراها ولا يكتبها إلا من يملك records.financial (التكلفة وطبيب التخدير خارجها). */
     public const FINANCIAL_FIELDS = ['doctor_share', 'anesthesiologists_share', 'bed', 'private'];
@@ -73,11 +123,19 @@ class Record extends Model
         'branch_notes',
         'management_status',
         'management_notes',
+        'nomination_source',
     ];
+
+    // done_at / done_by يختمهما الموديل، وأعمدة الإقرار تُكتب عبر replaceConsent فقط (ليست fillable)
+
+    /** مسار الملف لا يخرج للواجهة أبداً؛ يُفتح من route يفحص الصلاحية. */
+    protected $hidden = ['consent_path'];
 
     protected $casts = [
         'distributed' => 'boolean',
         'eligible' => 'boolean',
+        'done_at' => 'datetime',
+        'consent_uploaded_at' => 'datetime',
     ];
 
     public function branch(): BelongsTo
@@ -115,6 +173,189 @@ class Record extends Model
         return is_null($this->distributed) ? null : ($this->distributed ? 'نعم' : 'لا');
     }
 
+    public function getNominationSourceLabelAttribute(): ?string
+    {
+        return self::NOMINATION_SOURCES[$this->nomination_source] ?? null;
+    }
+
+    // ===== المراحل (تُحسب من الحقول ولا تُخزن) =====
+
+    /** صفحة السجل: $record->stage. يطابق stageSql() قاعدة بقاعدة (خطة 1.1). */
+    public function getStageAttribute(): string
+    {
+        return match (true) {
+            $this->isArchived() => self::STAGE_ARCHIVED,
+            $this->isDone() => self::STAGE_DONE,
+            $this->managementDecision() === 'rejected' => self::STAGE_REJECTED,
+            $this->managementDecision() === 'approved' => self::STAGE_NOMINATION,
+            $this->branchReplied() => $this->eligible ? self::STAGE_NOMINATION : self::STAGE_REJECTED,
+            default => self::STAGE_NEW,
+        };
+    }
+
+    public function getStageLabelAttribute(): string
+    {
+        return self::STAGES[$this->stage];
+    }
+
+    /** تعبير SQL الوحيد للمرحلة؛ أول قاعدة تنطبق تحسم. */
+    public static function stageSql(string $table = 'records'): string
+    {
+        return "(CASE WHEN {$table}.archived = 1 THEN 'archived'"
+            ." WHEN {$table}.done = 1 THEN 'done'"
+            ." WHEN {$table}.management_status = 'rejected' THEN 'rejected'"
+            ." WHEN {$table}.management_status = 'approved' THEN 'nomination'"
+            ." WHEN {$table}.eligible = 0 THEN 'rejected'"
+            ." WHEN {$table}.eligible = 1 THEN 'nomination'"
+            ." ELSE 'new' END)";
+    }
+
+    /** Record::query()->stage('nomination') */
+    public function scopeStage(Builder $query, string $stage): Builder
+    {
+        return $query->whereRaw(self::stageSql($query->getModel()->getTable()).' = ?', [$stage]);
+    }
+
+    /**
+     * عدد السجلات في كل صفحة (كل المفاتيح موجودة ولو بصفر).
+     * يقبل استعلاماً مفلتراً (فرع، فترة...) ولا يغيره.
+     *
+     * @return array<string, int>
+     */
+    public static function stageCounts(?Builder $query = null): array
+    {
+        $query = $query ? clone $query : self::query();
+        $sql = self::stageSql($query->getModel()->getTable());
+        $counts = $query->toBase()->reorder()
+            ->select([])
+            ->selectRaw($sql.' as record_stage, COUNT(*) as aggregate')
+            ->groupByRaw($sql)
+            ->pluck('aggregate', 'record_stage');
+
+        return collect(self::STAGES)->map(fn ($label, $stage) => (int) ($counts[$stage] ?? 0))->all();
+    }
+
+    // ===== حالة السجل (دوال القواعد؛ التطبيق في App\Services\RecordWorkflow) =====
+
+    /** سجل قديم: جهة الترشيح فارغة. */
+    public function isLegacy(): bool
+    {
+        return blank($this->nomination_source);
+    }
+
+    public function hasBranch(): bool
+    {
+        return ! blank($this->branch_id);
+    }
+
+    /** رد المكتب = تحديد «يستحق» (نعم أو لا). */
+    public function branchReplied(): bool
+    {
+        return ! is_null($this->eligible);
+    }
+
+    /** approved | rejected | null (الفارغ و«قيد الانتظار» ليسا قراراً). */
+    public function managementDecision(): ?string
+    {
+        return in_array($this->management_status, self::MANAGEMENT_DECISIONS, true) ? $this->management_status : null;
+    }
+
+    public function isDone(): bool
+    {
+        return (bool) $this->done;
+    }
+
+    public function isArchived(): bool
+    {
+        return (int) $this->archived === 1;
+    }
+
+    public function canBeMarkedDone(): bool
+    {
+        return RecordWorkflow::markDoneBlock($this) === null;
+    }
+
+    public function managementCanDecide(): bool
+    {
+        return RecordWorkflow::decisionBlock($this) === null;
+    }
+
+    public function branchCanEdit(): bool
+    {
+        return RecordWorkflow::branchReplyBlock($this) === null;
+    }
+
+    public function isBranchFieldLocked(): bool
+    {
+        return RecordWorkflow::branchChangeBlock($this) !== null;
+    }
+
+    // ===== ملف الإقرار =====
+
+    public function hasConsent(): bool
+    {
+        return ! blank($this->consent_path);
+    }
+
+    public function getConsentLabelAttribute(): string
+    {
+        return $this->hasConsent() ? 'مرفوع' : 'لم يُرفع';
+    }
+
+    /** المشاهدة لكل من يرى السجلات وعمود الإقرار مسموح له، عدا الفروع. */
+    public static function userCanViewConsent(User $user): bool
+    {
+        if ($user->isBranchUser() || ! $user->can('view', self::class)) {
+            return false;
+        }
+        $allowed = $user->allowedRecordColumns();
+
+        return $allowed === null || in_array('consent', $allowed, true);
+    }
+
+    /** الرفع والاستبدال: صلاحية records.consent، لغير الفروع، وليس في الأرشيف. */
+    public function userCanUploadConsent(User $user): bool
+    {
+        return ! $user->isBranchUser() && ! $this->isArchived() && $user->can('consent', self::class);
+    }
+
+    /** مفاتيح صف الجدول الخاصة بالإقرار (كلها null لمن لا يحق له). */
+    public function consentRowData(User $user): array
+    {
+        $canView = self::userCanViewConsent($user);
+
+        return [
+            'consent' => $canView ? $this->consent_label : null,
+            'consent_url' => $canView && $this->hasConsent() ? route('records.consent.show', $this->getKey()) : null,
+            'consent_upload_url' => $this->userCanUploadConsent($user) ? route('records.consent.store', $this->getKey()) : null,
+        ];
+    }
+
+    /** تسجيل ملف مرفوع (محفوظ مسبقاً على CONSENT_DISK) وحذف السابق. */
+    public function replaceConsent(string $path, string $originalName, ?int $userId): bool
+    {
+        $old = $this->consent_path;
+        $saved = $this->forceFill([
+            'consent_path' => $path,
+            'consent_name' => mb_substr($originalName, 0, 255),
+            'consent_uploaded_at' => now(),
+            'consent_uploaded_by' => $userId,
+        ])->save();
+
+        if ($saved && $old && $old !== $path) {
+            Storage::disk(self::CONSENT_DISK)->delete($old);
+        }
+
+        return $saved;
+    }
+
+    public function deleteConsentFile(): void
+    {
+        if ($this->consent_path) {
+            Storage::disk(self::CONSENT_DISK)->delete($this->consent_path);
+        }
+    }
+
     protected static function boot()
     {
         parent::boot();
@@ -126,6 +367,25 @@ class Record extends Model
                 $query->where($query->getModel()->getTable() . '.branch_id', $user->branch_id);
             }
         });
+
+        // كل سجل جديد يأخذ جهة ترشيح، فلا يُعامل كسجل قديم مهما كان مصدر الإضافة
+        static::creating(function (Record $record) {
+            if (blank($record->nomination_source)) {
+                $record->nomination_source = self::SOURCE_SECRETARIAT;
+            }
+        });
+
+        // ختم «تمت» ووقتها عند تغيرها
+        static::saving(function (Record $record) {
+            if (! $record->isDirty('done') || (! $record->exists && ! $record->done)) {
+                return;
+            }
+            $record->done_at = $record->done ? now() : null;
+            $record->done_by = $record->done ? Auth::id() : null;
+        });
+
+        // حذف السجل يحذف ملف إقراره
+        static::deleted(fn (Record $record) => $record->deleteConsentFile());
 
         // تسجيل الـ Observer
         static::observe(RecordObserver::class);

@@ -4,11 +4,18 @@ namespace App\Http\Controllers;
 
 use App\Models\KuwaitiCase;
 use App\Models\Record;
+use App\Services\RecordLanding;
 use Illuminate\Http\Request;
 use Throwable;
 
 class HomeController extends Controller
 {
+    /** بيانات إحصائيات يافا: لم تُنفذ بعد (خطة 2.4). */
+    public function statistics()
+    {
+        abort(501);
+    }
+
     public function index(Request $request)
     {
         $user = $request->user();
@@ -17,7 +24,7 @@ class HomeController extends Controller
 
         // قسم واحد فقط: مباشرة إليه
         if ($canYafa && ! $canKuwaiti) {
-            return redirect()->route('records.index');
+            return redirect(RecordLanding::url($user));
         }
         if ($canKuwaiti && ! $canYafa) {
             return redirect()->route('kuwaiti-cases.index');

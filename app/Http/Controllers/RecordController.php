@@ -3,108 +3,71 @@
 namespace App\Http\Controllers;
 
 use App\Exports\RecordsExport;
-use App\Imports\RecordsImport;
+use App\Http\Controllers\Concerns\RecordColumnAccess;
 use App\Models\ColumnProfile;
 use App\Models\Financier;
 use App\Models\Logs;
 use App\Models\Record;
+use App\Services\RecordSearch;
 use Carbon\Carbon;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
-use Illuminate\Validation\Rule;
 use Maatwebsite\Excel\Facades\Excel;
 use Mccarlosen\LaravelMpdf\Facades\LaravelMpdf as PDF;
 use Yajra\DataTables\Facades\DataTables;
 
+/** صفحات جدول السجلات: العرض، الفلاتر، المجاميع، التصدير، الطباعة، الحذف. */
 class RecordController extends Controller
 {
-    use AuthorizesRequests;
+    use AuthorizesRequests, RecordColumnAccess;
 
-    /** الحقول التي تقبلها الإضافة والتعديل من الطلب (حقول الإدارة والمكتب لها مساراتها وصلاحياتها). */
-    private const RECORD_FIELDS = ['done', 'date', 'name', 'financier_number', 'age', 'patient_ID', 'phone_number1', 'phone_number2', 'operation', 'doctor', 'amount', 'doctor_share', 'anesthesia', 'anesthesiologists_share', 'bed', 'private', 'notes', 'notes_2', 'address', 'displacement_address', 'displacement_status', 'income_status', 'family_burden', 'distributed', 'branch_id'];
-
-    /**
-     * Display a listing of the resource.
-     */
+    /** صفحة «السجلات» الحالية: كل غير المؤرشف. */
     public function index(Request $request)
     {
         $this->authorize('view', Record::class);
-        if($request->ajax()) {
-            // جلب بيانات المستخدمين من الجدول
-            $records = $this->filteredRecordsQuery($request, 0);
-            // التصفية بناءً على التواريخ
-            if ($request->from_date != null && $request->to_date != null && $this->columnAllowed('date')) {
-                $records->whereBetween('date', [$request->from_date, $request->to_date]);
-            }
 
-            if ($request->from_age != null && $request->to_age != null && $this->columnAllowed('age')) {
-                $records->whereBetween('age', [$request->from_age, $request->to_age]);
-            }
-
-            if(false && $request->fieldNull != null) {
-                $records->whereNull($request->fieldNull);
-            }
-
-            return $this->restrictDataTable(DataTables::of($records)
-                    ->addIndexColumn()  // إضافة عمود الترقيم التلقائي
-                    ->addColumn('financier', fn ($record) => $record->financier_name)
-                    ->addColumn('displacement_status_label', fn ($record) => $record->displacement_status_label)
-                    ->addColumn('income_status_label', fn ($record) => $record->income_status_label)
-                    ->addColumn('family_burden_label', fn ($record) => $record->family_burden_label)
-                    ->addColumn('distributed_label', fn ($record) => $record->distributed_label)
-                    ->addColumn('branch_name', fn ($record) => $record->branch_name_sql)
-                    ->addColumn('eligible_label', fn ($record) => $record->eligible_label)
-                    ->addColumn('management_status_label', fn ($record) => $record->management_status_label)
-                    ->addColumn('management_notes', fn ($record) => $record->management_notes)
-                    ->addColumn('edit', function ($record) {
-                        return $record->id;
-                    })
-                    ->addColumn('archived', function ($record) {
-                        return $record->id;
-                    })
-                    ->addColumn('delete', function ($record) {
-                        return $record->id;
-                    })
-                    ->with($this->dataTableMeta($request, 0)))
-                    ->make(true);
-        }
-
-        $names = Record::select('name')->distinct()->pluck('name')->toArray();
-        $pat_ids = Record::select('patient_ID')->distinct()->pluck('patient_ID')->toArray();
-        $financiers = Record::select('financier_number')->distinct()->pluck('financier_number')->toArray();
-        $operations = Record::select('operation')->distinct()->pluck('operation')->toArray();
-        $doctors = Record::select('doctor')->distinct()->pluck('doctor')->toArray();
-        $anesthesias = Record::select('anesthesia')->distinct()->pluck('anesthesia')->toArray();
-        $user_names = Record::select('user_name')->distinct()->pluck('user_name')->toArray();
-        $years = $this->recordYears(0);
-        return view('dashboard.records.index', compact('names','pat_ids', 'financiers', 'operations', 'doctors', 'anesthesias', 'user_names', 'years'));
+        return $this->listing($request, 0);
     }
 
-    public function archivedRow(Request $request){
-        $this->authorize('archived', Record::class);
-        $this->denyBranchUser($request);
-        if($request->ajax()) {
-            $record = Record::findOrFail($request->id);
-            $type = $request->type;
-            if($type == 'restore') {
-                $record->archived = 0;
-            }
-            if($type == 'archived') {
-                $record->archived = 1;
-            }
-            $record->save();
-            return response()->json($record->only(['id', 'archived']));
-        }
-    }
     public function archived(Request $request)
     {
         $this->authorize('view', Record::class);
         $this->authorizeArchive(1);
+
+        return $this->listing($request, 1);
+    }
+
+    /** صفحة «الترشيح»: لم تُنفذ بعد. */
+    public function nomination()
+    {
+        abort(501);
+    }
+
+    /** صفحة «تم التنفيذ»: لم تُنفذ بعد. */
+    public function done()
+    {
+        abort(501);
+    }
+
+    /** صفحة «تم الرفض»: لم تُنفذ بعد. */
+    public function rejected()
+    {
+        abort(501);
+    }
+
+    /** أعداد الصفحات للتبويبات: لم تُنفذ بعد. */
+    public function stageCounts()
+    {
+        abort(501);
+    }
+
+    private function listing(Request $request, int $archived)
+    {
         if($request->ajax()) {
             // جلب بيانات المستخدمين من الجدول
-            $records = $this->filteredRecordsQuery($request, 1);
+            $records = $this->filteredRecordsQuery($request, $archived);
             // التصفية بناءً على التواريخ
             if ($request->from_date != null && $request->to_date != null && $this->columnAllowed('date')) {
                 $records->whereBetween('date', [$request->from_date, $request->to_date]);
@@ -112,10 +75,6 @@ class RecordController extends Controller
 
             if ($request->from_age != null && $request->to_age != null && $this->columnAllowed('age')) {
                 $records->whereBetween('age', [$request->from_age, $request->to_age]);
-            }
-
-            if(false && $request->fieldNull != null) {
-                $records->whereNull($request->fieldNull);
             }
 
             return $this->restrictDataTable(DataTables::of($records)
@@ -129,6 +88,11 @@ class RecordController extends Controller
                     ->addColumn('eligible_label', fn ($record) => $record->eligible_label)
                     ->addColumn('management_status_label', fn ($record) => $record->management_status_label)
                     ->addColumn('management_notes', fn ($record) => $record->management_notes)
+                    ->addColumn('nomination_source_label', fn ($record) => $record->nomination_source_label)
+                    // مفاتيح عمود الإقرار (null لمن لا يحق له)
+                    ->addColumn('consent', fn ($record) => $record->consentRowData(auth()->user())['consent'])
+                    ->addColumn('consent_url', fn ($record) => $record->consentRowData(auth()->user())['consent_url'])
+                    ->addColumn('consent_upload_url', fn ($record) => $record->consentRowData(auth()->user())['consent_upload_url'])
                     ->addColumn('edit', function ($record) {
                         return $record->id;
                     })
@@ -138,10 +102,11 @@ class RecordController extends Controller
                     ->addColumn('delete', function ($record) {
                         return $record->id;
                     })
-                    ->with($this->dataTableMeta($request, 1)))
+                    ->with($this->dataTableMeta($request, $archived)))
                     ->make(true);
         }
 
+        // قوائم الاقتراحات في نافذة التعديل
         $names = Record::select('name')->distinct()->pluck('name')->toArray();
         $pat_ids = Record::select('patient_ID')->distinct()->pluck('patient_ID')->toArray();
         $financiers = Record::select('financier_number')->distinct()->pluck('financier_number')->toArray();
@@ -149,139 +114,10 @@ class RecordController extends Controller
         $doctors = Record::select('doctor')->distinct()->pluck('doctor')->toArray();
         $anesthesias = Record::select('anesthesia')->distinct()->pluck('anesthesia')->toArray();
         $user_names = Record::select('user_name')->distinct()->pluck('user_name')->toArray();
-        $years = $this->recordYears(1);
-        return view('dashboard.records.archived', compact('names','pat_ids', 'financiers', 'operations', 'doctors', 'anesthesias', 'user_names', 'years'));
-    }
+        $years = $this->recordYears($archived);
+        $page = $archived ? 'archived' : 'index';
 
-    public function create(Request $request)
-    {
-        $this->authorize('create', Record::class);
-        $this->denyBranchUser($request);
-        $record = new Record();
-        if($request->ajax()) {
-            $record->date = Carbon::now()->format('Y-m-d');
-            $record->user = $record->user;
-            return response()->json($record);
-        }
-        // return view('dashboard.projects.allocations.create', compact('allocation'));
-    }
-
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(Request $request)
-    {
-        $this->authorize('create', Record::class);
-        $this->denyBranchUser($request);
-        $this->normalizeSocialFields($request);
-        $fields = $this->writableFields($request);
-        $request->validate($this->recordRules($fields));
-
-        $data = $request->only($fields);
-        $data['done'] = empty($data['done']) ? 0 : 1;
-        // بلا صلاحية «تاريخ السجل» (أو بدون عمود التاريخ): تاريخ اليوم
-        if (! in_array('date', $fields, true)) {
-            $data['date'] = Carbon::now()->format('Y-m-d');
-        }
-        Record::create($data + [
-            'user_id' => $request->user()->id,
-            'user_name' => $request->user()->name,
-        ]);
-        if($request->ajax()) {
-            return response()->json(['message' => 'تم الإضافة بنجاح']);
-        }
-        return redirect()->back()->with('success', 'تم إضافة مريض جديد بنجاح');
-    }
-
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit(Request $request, Record $record)
-    {
-        $this->authorize('update', Record::class);
-        $allowed = $request->user()->allowedRecordColumns();
-        if ($allowed !== null) {
-            // مستخدم مقيّد: لا يحصل إلا على الحقول المسموحة له + ما يلزم لنافذة التعديل (يستحق، ملاحظات الفرع)
-            abort_unless($request->ajax(), 403);
-            $map = ['eligible_label' => 'eligible', 'branch_name' => 'branch_id', 'management_status' => 'management_status'];
-            $keys = ['id', 'name', 'eligible', 'branch_notes', 'branch_id'];
-            foreach ($allowed as $column) {
-                $keys[] = $map[$column] ?? $column;
-            }
-            if ($request->user()->can('management', Record::class)) {
-                $keys[] = 'management_status';
-                $keys[] = 'management_notes';
-            }
-            return response()->json($record->only(array_diff(array_unique($keys), $this->deniedFinancialFields())));
-        }
-        if($request->ajax()) {
-            $record->user = $record->user;
-            return response()->json($record->makeHidden($this->deniedFinancialFields()));
-        }
-        $financier_numbers = Record::select('financier_number')->distinct()->pluck('financier_number')->toArray();
-        $operations = Record::select('operation')->distinct()->pluck('operation')->toArray();
-        $doctors = Record::select('doctor')->distinct()->pluck('doctor')->toArray();
-        $anesthesias = Record::select('anesthesia')->distinct()->pluck('anesthesia')->toArray();
-        return view('dashboard.records.edit', compact('record', 'financier_numbers', 'operations', 'doctors', 'anesthesias'));
-    }
-
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(Request $request, Record $record)
-    {
-        $this->authorize('update', Record::class);
-
-        // يوزر الفرع: يعدّل "يستحق" وملاحظات الفرع فقط، وأي حقل آخر يُتجاهل
-        if ($request->user()->isBranchUser()) {
-            $data = $request->validate([
-                'eligible' => ['nullable', 'boolean'],
-                'branch_notes' => ['nullable', 'string', 'max:2000'],
-            ]);
-            if ($request->exists('eligible')) {
-                $data['eligible'] = $request->input('eligible') === '' ? null : $request->input('eligible');
-            }
-            $record->update($data + $this->managementFields($request));
-            return $request->ajax()
-                ? response()->json(['message' => 'تم التحديث بنجاح'])
-                : redirect()->route('records.index')->with('success', 'تم تعديل بيانات المريض');
-        }
-
-        // يُكتب فقط ما أُرسل ومسموح للمستخدم تعديله؛ ما عداه يبقى كما هو
-        $this->normalizeSocialFields($request);
-        $fields = $this->writableFields($request);
-        $request->validate($this->recordRules($fields));
-
-        $data = $request->only($fields);
-        if (array_key_exists('done', $data)) {
-            $data['done'] = $data['done'] ? 1 : 0;
-        }
-        $record->update($data + $this->managementFields($request));
-        if($request->ajax()) {
-            return response()->json(['message' => 'تم التحديث بنجاح']);
-        }
-        return redirect()->route('records.index')->with('success', 'تم تعديل بيانات المريض');
-    }
-
-    /**
-     * تحديث حالة موافقة الإدارة وملاحظاتها (الطريقة الوحيدة لتعديل هذين الحقلين).
-     */
-    public function management(Request $request, Record $record)
-    {
-        $this->authorize('management', Record::class);
-        if ($request->input('management_status') === '') {
-            $request->merge(['management_status' => null]);
-        }
-        // validate يرجع الحقول المرسلة فقط: غير المرسل لا يُمسح
-        $record->update($request->validate([
-            'management_status' => ['nullable', Rule::in(array_keys(Record::MANAGEMENT_STATUSES))],
-            'management_notes' => ['nullable', 'string', 'max:2000'],
-        ]));
-        return response()->json([
-            'status' => $record->management_status,
-            'status_label' => $record->management_status_label,
-            'notes' => $record->management_notes,
-        ]);
+        return view('dashboard.records.index', compact('page', 'names', 'pat_ids', 'financiers', 'operations', 'doctors', 'anesthesias', 'user_names', 'years'));
     }
 
     /**
@@ -299,22 +135,6 @@ class RecordController extends Controller
         return redirect()->back()->with('success', 'تم حذف المريض بنجاح');
     }
 
-
-    public function import(Request $request)
-    {
-        $this->authorize('import', Record::class);
-        $this->denyBranchUser($request);
-        $file = $request->file('file');
-        if (!$file) {
-            return redirect()->back()->with('error', 'Please select a file to upload.');
-        }
-        Excel::import(new RecordsImport(
-            canFinancial: $request->user()->can('financial', Record::class),
-            canManage: $request->user()->can('management', Record::class),
-        ), $file);
-
-        return redirect()->route('records.index')->with('success', 'تم رفع ملف الإكسيل بنجاح');
-    }
     public function export(Request $request)
     {
         $this->authorize('exportexcel', Record::class);
@@ -415,7 +235,7 @@ class RecordController extends Controller
         $this->applyColumnFilters($query, $request->input('filters', []));
         $query->whereNotNull($expr)->where($expr, '<>', '');
         if ($request->filled('q')) {
-            $query->where($expr, 'like', '%'.$this->escapeLike($request->input('q')).'%');
+            RecordSearch::like($query, $column, $expr, $request->input('q'));
         }
         $values = $query->distinct()->orderBy($expr)->limit($limit + 1)->pluck($expr);
         return response()->json(['values' => $values->take($limit)->values(), 'truncated' => $values->count() > $limit]);
@@ -452,13 +272,11 @@ class RecordController extends Controller
         if ($request->filled('from_age') && $this->columnAllowed('age')) $query->where('records.age', '>=', (int) $request->input('from_age'));
         if ($request->filled('to_age') && $this->columnAllowed('age')) $query->where('records.age', '<=', (int) $request->input('to_age'));
         if ($request->filled('q')) {
-            $like = '%'.$this->escapeLike($request->input('q')).'%';
-            $query->where(function (Builder $q) use ($like) {
-                foreach (['name', 'patient_ID', 'phone_number1', 'phone_number2', 'operation', 'doctor', 'anesthesia', 'financier_number', 'address', 'displacement_address', 'notes'] as $column) {
-                    if (! $this->columnAllowed($column)) continue;
-                    $q->orWhere('records.'.$column, 'like', $like);
-                }
-            });
+            RecordSearch::applyTerm($query, $request->input('q'), fn (string $column) => $this->columnAllowed($column));
+        }
+        // عرض حالة واحدة (القفز من نتائج البحث)، ضمن نفس الصفحة وقيود الفرع
+        if ($request->filled('focus')) {
+            $query->where('records.id', (int) $request->input('focus'));
         }
         $this->applyColumnFilters($query, $request->input('filters', []));
     }
@@ -494,10 +312,10 @@ class RecordController extends Controller
             if (! $values && $contains === '' && ! $empty && ! $nonEmpty) continue;
             // القيم المحددة أو «يحتوي على» أو «فارغ» تُدمج بـ OR داخل العمود الواحد، وبين الأعمدة AND
             $isBoolean = $types[$column] === 'boolean';
-            $condition = function (Builder $q) use ($qualified, $values, $contains, $empty, $isBoolean, $nonEmpty) {
+            $condition = function (Builder $q) use ($column, $qualified, $values, $contains, $empty, $isBoolean, $nonEmpty) {
                 if ($nonEmpty) $q->orWhere(fn (Builder $e) => $e->whereNotNull($qualified)->where($qualified, '<>', ''));
                 if ($values) $q->orWhereIn($qualified, $values);
-                if ($contains !== '') $q->orWhere($qualified, 'like', '%'.$this->escapeLike($contains).'%');
+                if ($contains !== '') RecordSearch::like($q, $column, $qualified, $contains, 'or');
                 if ($empty) {
                     // العمود المنطقي: القيمة 0 ليست «فارغ»، فلا نقارنها بنص فارغ
                     $q->orWhere(function (Builder $e) use ($qualified, $isBoolean) {
@@ -528,34 +346,6 @@ class RecordController extends Controller
         return $meta;
     }
 
-    /** null = بلا قيود؛ وإلا قائمة الأعمدة المسموحة لملف الأعمدة المقيّد (انظر User::allowedRecordColumns). */
-    private function allowedColumns(): ?array
-    {
-        return auth()->user()?->allowedRecordColumns();
-    }
-
-    /** هل العمود (أو مفتاح الفلتر) مسموح للمستخدم الحالي؟ */
-    private function columnAllowed(string $key): bool
-    {
-        if (in_array($key, $this->deniedFinancialFields(), true)) {
-            return false;
-        }
-        $allowed = $this->allowedColumns();
-        return $allowed === null || in_array(ColumnProfile::columnForFilter($key), $allowed, true);
-    }
-
-    /** الحقول المالية المحجوبة عن المستخدم الحالي (لا شيء لمن يملك records.financial). */
-    private function deniedFinancialFields(): array
-    {
-        return auth()->user()->can('financial', Record::class) ? [] : Record::FINANCIAL_FIELDS;
-    }
-
-    /** أعمدة الجدول التي لا تُرسل قيمها للمستخدم الحالي (ملف أعمدة مقيّد أو بلا صلاحية مالية). */
-    private function hiddenColumns(): array
-    {
-        return array_values(array_filter(array_keys(ColumnProfile::COLUMNS), fn (string $column) => ! $this->columnAllowed($column)));
-    }
-
     /** إزالة قيم الأعمدة غير المسموحة من مخرجات DataTables (تبقى المفاتيح فارغة كي لا يشتكي JS). */
     private function restrictDataTable($table)
     {
@@ -568,106 +358,21 @@ class RecordController extends Controller
         return $table->whitelist([]);
     }
 
-    private function stripRows(Collection $rows): Collection
-    {
-        $hidden = $this->hiddenColumns();
-        if ($hidden === []) {
-            return $rows;
-        }
-        $visible = array_values(array_diff(array_keys(ColumnProfile::COLUMNS), $hidden));
-        return $rows->map(fn ($row) => ColumnProfile::stripRow((array) $row, $visible));
-    }
-
     private function recordYears(int $archived): array
     {
         return Record::query()->where('archived', $archived)->whereNotNull('date')->selectRaw('DISTINCT YEAR(date) as year')->orderByDesc('year')->pluck('year')->all();
     }
 
-    private function escapeLike(string $value): string
-    {
-        return str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $value);
-    }
-
     private function filtersRequest(Request $request): Request
     {
         $filters = json_decode($request->input('filters'), true) ?: [];
-        return Request::create('/', 'GET', array_merge($request->only(['year', 'q', 'from_date', 'to_date', 'from_age', 'to_age']), ['filters' => $filters]));
-    }
-
-    /** حقول موافقة الإدارة تُقبل فقط من مستخدم يملك صلاحية records.management، وإلا تُتجاهل. */
-    private function managementFields(Request $request): array
-    {
-        if (! $request->user()->can('management', Record::class) || ! $request->hasAny(['management_status', 'management_notes'])) {
-            return [];
-        }
-        // validate يرجع الحقول المرسلة فقط: غير المرسل لا يُمسح
-        return $request->validate([
-            'management_status' => ['nullable', Rule::in(array_keys(Record::MANAGEMENT_STATUSES))],
-            'management_notes' => ['nullable', 'string', 'max:2000'],
-        ]);
+        return Request::create('/', 'GET', array_merge($request->only(['year', 'q', 'from_date', 'to_date', 'from_age', 'to_age', 'focus']), ['filters' => $filters]));
     }
 
     private function recordRows(Collection $records): Collection
     {
         return $records->values()->map(function (Record $record, int $index) {
-            return array_merge($record->toArray(), ['DT_RowIndex' => $index + 1, 'financier' => $record->financier_name, 'branch_name' => $record->branch_name_sql, 'displacement_status_label' => $record->displacement_status_label, 'income_status_label' => $record->income_status_label, 'family_burden_label' => $record->family_burden_label, 'distributed_label' => $record->distributed_label, 'eligible_label' => $record->eligible_label, 'management_status_label' => $record->management_status_label]);
+            return array_merge($record->toArray(), ['DT_RowIndex' => $index + 1, 'financier' => $record->financier_name, 'branch_name' => $record->branch_name_sql, 'displacement_status_label' => $record->displacement_status_label, 'income_status_label' => $record->income_status_label, 'family_burden_label' => $record->family_burden_label, 'distributed_label' => $record->distributed_label, 'eligible_label' => $record->eligible_label, 'management_status_label' => $record->management_status_label, 'nomination_source_label' => $record->nomination_source_label, 'consent' => $record->consentRowData(auth()->user())['consent']]);
         });
-    }
-
-    private function socialFieldRules(): array
-    {
-        return [
-            'displacement_status' => ['nullable', Rule::in(array_keys(Record::DISPLACEMENT_STATUSES))],
-            'income_status' => ['nullable', Rule::in(array_keys(Record::INCOME_STATUSES))],
-            'family_burden' => ['nullable', Rule::in(array_keys(Record::FAMILY_BURDENS))],
-            'displacement_address' => ['nullable', 'string', 'max:255'],
-            'distributed' => ['nullable', 'boolean'],
-            'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
-        ];
-    }
-
-    /** الحقول التي يحق للمستخدم كتابتها: أعمدته المسموحة، والمالية و«تاريخ السجل» بصلاحيتيهما. */
-    private function writableFields(Request $request): array
-    {
-        return array_values(array_filter(self::RECORD_FIELDS, fn (string $field) =>
-            $this->columnAllowed($field === 'branch_id' ? 'branch_name' : $field)
-            && ($field !== 'date' || $request->user()->can('date', Record::class))));
-    }
-
-    /** قواعد التحقق للحقول المسموحة فقط. */
-    private function recordRules(array $fields): array
-    {
-        return array_intersect_key([
-            'name' => 'required|string',
-            'date' => 'required|date',
-            'patient_ID' => 'required|integer',
-            'age' => 'numeric|min:0|max:150',
-            'phone_number1' => 'required',
-            'operation' => 'required',
-            'doctor' => 'required',
-            'amount' => 'required',
-            ...$this->socialFieldRules(),
-        ], array_flip($fields));
-    }
-
-    /** أرشيف السجلات (صفحته وفلاتره وتصديره وطباعته) يحتاج records.archive. */
-    private function authorizeArchive(int $archived): void
-    {
-        if ($archived !== 0) {
-            $this->authorize('archive', Record::class);
-        }
-    }
-
-    private function denyBranchUser(Request $request): void
-    {
-        abort_if($request->user()->isBranchUser(), 403);
-    }
-
-    private function normalizeSocialFields(Request $request): void
-    {
-        $request->merge(collect(['displacement_address', 'displacement_status', 'income_status', 'family_burden', 'distributed', 'branch_id'])
-            ->filter(fn ($field) => $request->exists($field))
-            ->mapWithKeys(fn ($field) => [$field => $request->input($field) === '' ? null : $request->input($field)])
-            ->all());
     }
 }

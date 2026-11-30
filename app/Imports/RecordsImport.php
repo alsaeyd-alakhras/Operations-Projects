@@ -4,6 +4,7 @@ namespace App\Imports;
 
 use App\Models\Record;
 use App\Models\Branch;
+use App\Services\RecordWorkflow;
 use Carbon\Carbon;
 use Maatwebsite\Excel\Concerns\ToModel;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
@@ -12,8 +13,11 @@ use PhpOffice\PhpSpreadsheet\Shared\Date;
 
 class RecordsImport implements ToModel,WithHeadingRow
 {
-    /** القيم المالية وموافقة الإدارة تُقبل من الملف بصلاحيتيهما فقط. */
-    public function __construct(private bool $canFinancial = false, private bool $canManage = false)
+    /**
+     * القيم المالية تُقبل من الملف بصلاحيتها فقط.
+     * «تمت» وقرار الإدارة لا يُستوردان: كل سجل مستورد يبدأ في «جديد» (App\Services\RecordWorkflow).
+     */
+    public function __construct(private bool $canFinancial = false)
     {
     }
 
@@ -44,7 +48,6 @@ class RecordsImport implements ToModel,WithHeadingRow
             'doctor' => $row['altbyb'] ?? null,
             'amount' => $row['altklf'] ?? null,
             'anesthesia' => $row['tbyb_altkhdyr'] ?? null,
-            'done' => $row['tmt_alaamly'] ?? 0,
             'notes' => $row['mlahthat'] ?? null,
             'notes_2' => $row['mlahthat_thanoy'] ?? null,
             'displacement_status' => $this->choice($row, ['hal_alnzwh_walskn_wtdrr_albyt', 'displacement_status'], Record::DISPLACEMENT_STATUSES),
@@ -63,14 +66,7 @@ class RecordsImport implements ToModel,WithHeadingRow
             ];
         }
 
-        if ($this->canManage) {
-            $data += [
-                'management_status' => $this->choice($row, ['hal_mwafk_alidar', 'hal_mwafk_aladar', 'management_status'], Record::MANAGEMENT_STATUSES),
-                'management_notes' => $row['mlahthat_aladar'] ?? $row['mlahthat_alidar'] ?? $row['management_notes'] ?? null,
-            ];
-        }
-
-        return new Record($data);
+        return new Record(app(RecordWorkflow::class)->newRecordAttributes($data));
     }
 
     private function choice(array $row, array $headers, array $options): ?string

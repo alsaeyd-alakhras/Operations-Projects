@@ -10,7 +10,7 @@
                 <p class="home-sub">اختر القسم الذي تريد المتابعة فيه</p>
                 <div class="home-grid">
                     @if ($canYafa)
-                    <a class="home-card" href="{{ route('records.index') }}">
+                    <a class="home-card" href="{{ \App\Services\RecordLanding::url(auth()->user()) }}">
                         <span class="home-card__icon"><i class="fe fe-layers"></i></span>
                         <h3 class="home-card__title">مستشفى يافا — سجلات العمليات</h3>
                         <p class="home-card__desc">متابعة سجلات المرضى والعمليات والموافقات</p>

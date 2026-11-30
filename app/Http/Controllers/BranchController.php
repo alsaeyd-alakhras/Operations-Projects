@@ -72,6 +72,9 @@ class BranchController extends Controller
     public function destroy(Request $request, Branch $branch)
     {
         $this->authorize('delete', Branch::class);
+        // حذف الفرع يفك ارتباط مستخدميه به: لا يغير أحد (غير المدير العام) فرعه بهذه الطريقة
+        $user = $request->user();
+        abort_if(! $user->super_admin && (int) $user->branch_id === $branch->id, 403, 'لا يمكنك حذف فرعك');
         $name = $branch->name;
         $branch->delete();
         Logs::create([

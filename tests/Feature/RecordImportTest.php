@@ -51,7 +51,9 @@ class RecordImportTest extends TestCase
 
         $record = Record::where('name', 'مستورد')->firstOrFail();
         $this->assertEquals(900, $record->amount);
-        $this->assertEquals(1, $record->done);
+        // «تمت العملية» لا تُستورد: كل سجل جديد يبدأ في «جديد»
+        $this->assertEquals(0, $record->done);
+        $this->assertSame('new', $record->stage);
         $this->assertNull($record->anesthesia);
         foreach (['doctor_share', 'anesthesiologists_share', 'bed', 'private'] as $column) {
             $this->assertNull($record->{$column}, $column);
@@ -89,20 +91,19 @@ class RecordImportTest extends TestCase
         $this->assertSame('د. تخدير', $record->anesthesia);
     }
 
-    public function test_management_columns_need_the_management_ability(): void
+    public function test_imported_records_never_skip_the_workflow(): void
     {
         $row = self::ROW + ['management_status' => 'موافق', 'ملاحظات الإدارة' => 'من الملف'];
 
-        $this->import($this->makeUser(['records.import']), $row);
-        $record = Record::where('name', 'مستورد')->firstOrFail();
-        $this->assertNull($record->management_status);
-        $this->assertNull($record->management_notes);
-
-        foreach ([$this->makeUser(['records.import', 'records.management']), $this->makeSuperAdmin()] as $index => $user) {
-            $this->import($user, ['الاسم' => 'مع الصلاحية '.$index] + $row);
-            $record = Record::where('name', 'مع الصلاحية '.$index)->firstOrFail();
-            $this->assertSame('approved', $record->management_status);
-            $this->assertSame('من الملف', $record->management_notes);
+        foreach ([$this->makeUser(['records.import', 'records.management', 'records.done']), $this->makeSuperAdmin()] as $index => $user) {
+            $this->import($user, ['الاسم' => 'مستورد '.$index] + $row);
+            $record = Record::where('name', 'مستورد '.$index)->firstOrFail();
+            $this->assertNull($record->management_status);
+            $this->assertNull($record->management_notes);
+            $this->assertNull($record->eligible);
+            $this->assertEquals(0, $record->done);
+            $this->assertSame(Record::SOURCE_SECRETARIAT, $record->nomination_source);
+            $this->assertSame('new', $record->stage);
         }
     }
 

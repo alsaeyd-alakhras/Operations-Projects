@@ -73,18 +73,32 @@ class User extends Authenticatable
             return null;
         }
         $profile = $this->column_profile_id ? $this->columnProfile : null;
-        $isBranch = $this->isBranchUser();
+
+        return self::recordColumnsFor($this->isBranchUser(), $profile);
+    }
+
+    /** أعمدة مستخدم (غير مدير عام) بحسب كونه فرعاً وملف أعمدته؛ null = بلا قيود. */
+    public static function recordColumnsFor(bool $isBranch, ?ColumnProfile $profile): ?array
+    {
         if (! $isBranch && (! $profile || ! $profile->restricted)) {
             return null;
         }
 
-        // مستخدم الفرع مقيّد دائماً، حتى بدون ملف أعمدة (الافتراضي: الأعمدة الأساسية)، ولا يرى الأعمدة المالية أبداً
+        // مستخدم الفرع مقيّد دائماً، حتى بدون ملف أعمدة (الافتراضي: الأعمدة الأساسية)، ولا يرى الأعمدة المالية ولا الإقرار أبداً
         $columns = $profile ? $profile->validColumns() : ColumnProfile::GROUPS['أساسية'];
         if ($isBranch) {
-            $columns = array_values(array_diff($columns, ColumnProfile::GROUPS['مالية']));
+            $columns = array_values(array_diff($columns, ColumnProfile::BRANCH_FORBIDDEN));
         }
 
         return array_merge(['name'], $columns);
+    }
+
+    /** هل العرض $view (من recordColumnsFor) ضمن ما يراه هذا المستخدم؟ */
+    public function viewCovers(?array $view): bool
+    {
+        $own = $this->allowedRecordColumns();
+
+        return $own === null || ($view !== null && array_diff($view, $own) === []);
     }
 
     /** الأعمدة المخفية افتراضيًا (لمن ليس لديه اختيار محفوظ) حسب ملف الأعمدة. */
@@ -135,7 +149,7 @@ class User extends Authenticatable
     /**
      * هل يحق لهذا المستخدم تعديل/حذف الآخر؟ (إضافةً لصلاحية العملية نفسها)
      * المدير العام لا يديره إلا مدير عام، ومستخدم الفرع محصور بفرعه،
-     * ولا يدير أحد من يملك صلاحية ليست عنده.
+     * ولا يدير أحد من يملك صلاحية ليست عنده أو يرى أعمدة أوسع من أعمدته (وإلا غيّر كلمة مروره ودخل بحسابه).
      */
     public function canManageUser(User $target): bool
     {
@@ -149,6 +163,7 @@ class User extends Authenticatable
             return false;
         }
 
-        return array_diff($target->ownedAbilities(), $this->ownedAbilities()) === [];
+        return array_diff($target->ownedAbilities(), $this->ownedAbilities()) === []
+            && $this->viewCovers($target->allowedRecordColumns());
     }
 }

@@ -4,12 +4,14 @@ namespace App\Http\Controllers;
 
 
 use App\Http\Controllers\Controller;
+use App\Models\ColumnProfile;
 use App\Models\RoleUser;
 use App\Models\User;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class UserController extends Controller
 {
@@ -54,6 +56,7 @@ class UserController extends Controller
             'password.same' => 'كلمة المرور غير متطابقة',
             'confirm_password.same' => 'كلمة المرور غير متطابقة',
         ]);
+        $this->guardAccessGrant($request);
         DB::beginTransaction();
         try{
             $user = User::create($this->userData($request) + ['password' => $request->password]);
@@ -95,6 +98,7 @@ class UserController extends Controller
             'username' => 'required|string|unique:users,username,'.$user->id,
             'column_profile_id' => 'nullable|exists:column_profiles,id',
         ], $this->accessMessages());
+        $this->guardAccessGrant($request, $user);
         DB::beginTransaction();
         try{
             // كلمة المرور الفارغة تبقي القديمة
@@ -145,6 +149,35 @@ class UserController extends Controller
     private function authorizeTarget(Request $request, User $target): void
     {
         abort_unless($request->user()->canManageUser($target), 403);
+    }
+
+    /**
+     * غير المدير العام: لا يغير فرعه ولا ملف أعمدته، ولا يمنح غيره (بالفرع أو الملف) أعمدة أوسع من أعمدته.
+     */
+    private function guardAccessGrant(Request $request, ?User $target = null): void
+    {
+        $actor = $request->user();
+        if ($actor->super_admin) {
+            return;
+        }
+        $data = $this->userData($request);
+        $branchChanged = ! $target || (int) $data['branch_id'] !== (int) $target->branch_id;
+        $profileChanged = ! $target || (int) $data['column_profile_id'] !== (int) $target->column_profile_id;
+        if (! $branchChanged && ! $profileChanged) {
+            return;
+        }
+
+        if ($target?->is($actor)) {
+            throw ValidationException::withMessages(array_filter([
+                'branch_id' => $branchChanged ? 'لا يمكنك تغيير فرعك' : null,
+                'column_profile_id' => $profileChanged ? 'لا يمكنك تغيير ملف أعمدتك' : null,
+            ]));
+        }
+
+        $profile = $data['column_profile_id'] ? ColumnProfile::find($data['column_profile_id']) : null;
+        if (! $actor->viewCovers(User::recordColumnsFor($data['branch_id'] !== null, $profile))) {
+            throw ValidationException::withMessages(['column_profile_id' => 'لا يمكنك منح عرض أعمدة أوسع من عرضك']);
+        }
     }
 
     /** الحقول المقبولة من النموذج فقط (super_admin لا يُقبل أبداً)؛ كلمة المرور تُضاف في مكانها. */

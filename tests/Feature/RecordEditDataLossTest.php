@@ -167,7 +167,7 @@ class RecordEditDataLossTest extends TestCase
     public function test_update_changes_only_the_management_field_that_was_sent(): void
     {
         $user = $this->makeUser([...self::EDIT_ABILITIES, 'records.management']);
-        $record = $this->fullRecord(['management_status' => 'pending', 'management_notes' => 'ملاحظة الإدارة']);
+        $record = $this->fullRecord(['done' => 0, 'management_status' => 'pending', 'management_notes' => 'ملاحظة الإدارة']);
 
         $this->updateRecord($user, $record, $this->requiredPayload(['management_status' => 'approved']))->assertOk();
         $this->assertRecordHas($record, ['management_status' => 'approved', 'management_notes' => 'ملاحظة الإدارة']);
@@ -179,7 +179,7 @@ class RecordEditDataLossTest extends TestCase
     public function test_management_endpoint_changes_only_the_field_that_was_sent(): void
     {
         $user = $this->makeUser(['records.management']);
-        $record = $this->fullRecord(['management_status' => 'pending', 'management_notes' => 'ملاحظة الإدارة']);
+        $record = $this->fullRecord(['done' => 0, 'management_status' => 'pending', 'management_notes' => 'ملاحظة الإدارة']);
 
         $this->ajaxAs($user)->post(route('records.management', $record->id), ['management_status' => 'approved'])->assertOk()
             ->assertJson(['status' => 'approved', 'notes' => 'ملاحظة الإدارة']);
@@ -196,7 +196,7 @@ class RecordEditDataLossTest extends TestCase
     {
         $branch = $this->branch();
         $user = $this->makeUser(['records.view', 'records.update'], ['branch_id' => $branch->id]);
-        $record = $this->fullRecord(['branch_id' => $branch->id, 'eligible' => 1, 'branch_notes' => 'رأي سابق']);
+        $record = $this->fullRecord(['done' => 0, 'branch_id' => $branch->id, 'eligible' => 1, 'branch_notes' => 'رأي سابق']);
         $before = $this->snapshot($record, ['eligible', 'branch_notes']);
 
         $this->updateRecord($user, $record, ['branch_notes' => 'رأي جديد'])->assertOk();

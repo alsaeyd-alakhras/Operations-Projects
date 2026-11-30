@@ -277,13 +277,12 @@ class RecordPermissionsTest extends TestCase
 
     public function test_archive_edit_button_follows_the_update_ability(): void
     {
-        $button = 'btn-icon text-primary edit_row';
-
+        // public/js/records/table.js يرسم زر التعديل حسب can.update في إعدادات الصفحة
         $creator = $this->makeUser(['records.view', 'records.archive', 'records.create']);
-        $this->actingAs($creator)->get(route('records.archived'))->assertOk()->assertDontSee($button, false);
+        $this->assertFalse($this->pageConfig($creator, route('records.archived'))['can']['update']);
 
         $editor = $this->makeUser(['records.view', 'records.archive', 'records.update']);
-        $this->actingAs($editor)->get(route('records.archived'))->assertOk()->assertSee($button, false);
+        $this->assertTrue($this->pageConfig($editor, route('records.archived'))['can']['update']);
     }
 
     public function test_show_routes_do_not_exist(): void

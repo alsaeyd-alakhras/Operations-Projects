@@ -28,6 +28,8 @@ class ColumnProfile extends Model
         'branch_name' => 'الفرع',
         'branch_notes' => 'ملاحظات الفرع',
         'management_status' => 'موافقة الإدارة',
+        'nomination_source' => 'جهة الترشيح',
+        'consent' => 'الإقرار',
         'amount' => 'التكلفة',
         'doctor_share' => 'حصة الطبيب',
         'anesthesia' => 'طبيب التخدير',
@@ -47,11 +49,14 @@ class ColumnProfile extends Model
 
     /** مجموعات العرض في نموذج الإنشاء. */
     public const GROUPS = [
-        'أساسية' => ['done', 'date', 'financier', 'financier_number', 'age', 'patient_ID', 'phone_number1', 'phone_number2', 'operation', 'doctor', 'eligible_label', 'branch_name', 'branch_notes', 'management_status'],
+        'أساسية' => ['done', 'date', 'financier', 'financier_number', 'age', 'patient_ID', 'phone_number1', 'phone_number2', 'operation', 'doctor', 'eligible_label', 'branch_name', 'branch_notes', 'management_status', 'nomination_source', 'consent'],
         'مالية' => ['amount', 'doctor_share', 'anesthesia', 'anesthesiologists_share', 'bed', 'private'],
         'توزيع واجتماعية' => ['address', 'displacement_address', 'displacement_status', 'income_status', 'family_burden', 'distributed'],
         'ملاحظات' => ['notes', 'notes_2', 'user_name'],
     ];
+
+    /** أعمدة لا يراها مستخدم الفرع أبداً مهما كان ملفه: المالية وملف الإقرار. */
+    public const BRANCH_FORBIDDEN = ['amount', 'doctor_share', 'anesthesia', 'anesthesiologists_share', 'bed', 'private', 'consent'];
 
     /** مفاتيح بيانات DataTables/التصدير التي يجب تفريغها عند منع العمود. */
     public const DATA_KEYS = [
@@ -63,6 +68,8 @@ class ColumnProfile extends Model
         'income_status' => ['income_status', 'income_status_label'],
         'family_burden' => ['family_burden', 'family_burden_label'],
         'distributed' => ['distributed', 'distributed_label'],
+        'nomination_source' => ['nomination_source', 'nomination_source_label'],
+        'consent' => ['consent', 'consent_url', 'consent_upload_url', 'consent_name', 'consent_path', 'consent_uploaded_at', 'consent_uploaded_by'],
     ];
 
     /** مفتاح فلتر الواجهة => اسم العمود (حيث يختلفان). */
