@@ -62,7 +62,7 @@ class RecordStagePagesTest extends TestCase
 
         foreach (Record::STAGE_ROUTES as $stage => $route) {
             $html = $this->get(route($route))->assertOk()->getContent();
-            foreach (['id="createNew"', 'id="importExcel"'] as $control) {
+            foreach (['id="createNew"', 'id="importPage"'] as $control) {
                 $stage === 'new' ? $this->assertStringContainsString($control, $html, $stage) : $this->assertStringNotContainsString($control, $html, $stage);
             }
             foreach (['id="records-table"', 'id="editForm"', 'id="doneModal"', 'id="rejectModal"', 'id="reasonModal"', 'js/records/stages.js'] as $part) {

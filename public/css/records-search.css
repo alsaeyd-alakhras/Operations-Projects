@@ -1,0 +1,139 @@
+/* البحث في كل الصفحات: شريط العرض المفرد، قائمة «موجود في صفحات أخرى»، وقسمها داخل قائمة الفلتر.
+   الألوان من متغيرات records.css فتعمل في الفاتح والداكن (html.rec-dark). */
+
+.records-page .rec-focus[hidden],
+.records-page .rec-found[hidden],
+.records-page .rec-focus__go[hidden] { display: none !important; }
+
+/* ---------- شريط «عرض حالة واحدة» ---------- */
+.records-page .rec-focus {
+    flex: none;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    padding: 8px 14px;
+    border-top: 1px solid var(--rec-line);
+    background: var(--rec-brand-tint);
+    color: var(--rec-text);
+    font-size: 14px;
+    font-weight: 700;
+}
+.records-page .rec-focus > .fe { color: var(--rec-brand-strong); font-size: 17px; }
+.records-page .rec-focus__text { flex: 1 1 220px; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.records-page .rec-focus__go,
+.records-page .rec-focus__cancel {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border: 1px solid var(--rec-brand);
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+}
+.records-page .rec-focus__go { background: var(--rec-surface); color: var(--rec-brand-strong); }
+.records-page .rec-focus__go:hover { background: var(--rec-brand-tint); color: var(--rec-brand-strong); text-decoration: none; }
+.records-page .rec-focus__cancel { background: var(--rec-brand); color: #fff; }
+.records-page .rec-focus__cancel:hover { background: var(--rec-brand-strong); color: #fff; text-decoration: none; }
+html.rec-dark .records-page .rec-focus__cancel { color: #1b1e23; }
+.records-page .rec-focus__go:focus-visible,
+.records-page .rec-focus__cancel:focus-visible { outline: 2px solid var(--rec-brand); outline-offset: 2px; }
+
+/* ---------- القائمة فوق الجدول ---------- */
+.records-page .rec-found {
+    flex: none;
+    max-height: min(34vh, 290px);
+    overflow-y: auto;
+    padding: 0 14px 8px;
+    border-top: 1px solid var(--rec-line);
+    background: var(--rec-surface-2);
+    color: var(--rec-text);
+    scrollbar-width: thin;
+}
+.records-page .rec-found__head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    padding: 8px 0 6px;
+    background: var(--rec-surface-2);
+}
+.records-page .rec-found__title { margin: 0; margin-inline-end: 4px; color: var(--rec-text); font-size: 14px; font-weight: 800; }
+.records-page .rec-found__close {
+    display: inline-flex;
+    margin-inline-start: auto;
+    padding: 5px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--rec-muted);
+    cursor: pointer;
+}
+.records-page .rec-found__close:hover { background: var(--rec-brand-tint); color: var(--rec-brand-strong); }
+.records-page .rec-found__close:focus-visible,
+.records-page .rec-found__retry:focus-visible { outline: 2px solid var(--rec-brand); outline-offset: 1px; }
+.records-page .rec-found__list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.records-page .rec-found__note { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; color: var(--rec-muted); font-size: 12.5px; font-weight: 600; line-height: 1.5; white-space: normal; }
+.records-page .rec-found > .rec-found__note:first-child { margin-top: 8px; }
+.records-page .rec-found__note--error { color: var(--rec-brand-strong); }
+.records-page .rec-found__retry { padding: 3px 10px; border: 1px solid var(--rec-line); border-radius: 7px; background: var(--rec-surface); color: var(--rec-text); font-size: 12.5px; font-weight: 700; cursor: pointer; }
+
+/* ---------- نتيجة واحدة ---------- */
+.records-page a.rec-hit {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    height: 100%;
+    padding: 7px 10px;
+    border: 1px solid var(--rec-line);
+    border-radius: 9px;
+    background: var(--rec-surface);
+    color: var(--rec-text);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.5;
+    text-align: start;
+    text-decoration: none;
+    white-space: normal;
+}
+.records-page a.rec-hit:hover { border-color: var(--rec-brand); background: var(--rec-brand-tint); color: var(--rec-text); text-decoration: none; }
+.records-page a.rec-hit:focus-visible { outline: 2px solid var(--rec-brand); outline-offset: 1px; }
+.records-page .rec-hit__name { font-weight: 700; overflow-wrap: anywhere; }
+.records-page .rec-hit__detail { display: inline-flex; align-items: baseline; gap: 4px; color: var(--rec-muted); font-variant-numeric: tabular-nums; }
+.records-page .rec-hit__detail small { font-size: 11.5px; }
+
+/* اسم الصفحة */
+.records-page .rec-hit__page { flex: none; padding: 1px 9px; border-radius: 999px; background: var(--rec-no-bg); color: var(--rec-no); font-size: 12px; font-weight: 700; line-height: 1.7; white-space: nowrap; }
+.records-page .rec-hit__page--new { background: rgba(37, 99, 235, .13); color: #1d4ed8; }
+.records-page .rec-hit__page--nomination { background: rgba(217, 140, 20, .16); color: #8a5a00; }
+.records-page .rec-hit__page--done { background: var(--rec-ok-bg); color: var(--rec-ok); }
+.records-page .rec-hit__page--rejected { background: rgba(220, 38, 38, .13); color: #b4232a; }
+html.rec-dark .records-page .rec-hit__page--new { background: rgba(96, 165, 250, .18); color: #93c5fd; }
+html.rec-dark .records-page .rec-hit__page--nomination { background: rgba(240, 175, 60, .16); color: #f0b84a; }
+html.rec-dark .records-page .rec-hit__page--rejected { background: rgba(255, 110, 110, .16); color: #ff8a8a; }
+
+/* ---------- داخل قائمة فلتر العمود ---------- */
+.records-page .rec-found-mini { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--rec-line); text-align: start; white-space: normal; }
+.records-page .rec-found-mini__title { margin: 0 0 6px; color: var(--rec-text); font-size: 12.5px; font-weight: 800; }
+.records-page .rec-found-mini__list { display: flex; flex-direction: column; gap: 5px; max-height: 170px; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+.records-page .filterDropdownMenu.has-found .checkbox-list { max-height: 110px; }
+.records-page .rec-found-mini a.rec-hit { height: auto; padding: 5px 8px; font-size: 12.5px; }
+
+@media (max-width: 575px) {
+    .records-page .rec-focus { padding-inline: 8px; font-size: 13px; }
+    .records-page .rec-found { max-height: 40vh; padding-inline: 8px; }
+}

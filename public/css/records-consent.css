@@ -1,0 +1,94 @@
+/* ملف الإقرار: خلية الجدول، قسم النموذج ونافذة «تمت»، وإشعار الرفع.
+   الألوان من متغيرات records.css فتعمل في الوضعين الفاتح والداكن. */
+
+/* ---------- خلية الجدول ---------- */
+.rec-consent { display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+.rec-consent__open {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border: 1px solid var(--rec-line);
+    border-radius: 8px;
+    background: var(--rec-surface);
+    color: var(--rec-brand-strong);
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.6;
+    white-space: nowrap;
+}
+.rec-consent__open:hover { border-color: var(--rec-brand); background: var(--rec-brand-tint); color: var(--rec-brand-strong); text-decoration: none; }
+.rec-consent__open:focus-visible { outline: 2px solid var(--rec-brand); outline-offset: 2px; }
+.rec-consent__none { color: var(--rec-muted); font-size: 12.5px; }
+.rec-consent__upload {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px dashed var(--rec-line);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--rec-muted);
+    cursor: pointer;
+}
+.rec-consent__upload:hover { border-color: var(--rec-brand); background: var(--rec-brand-tint); color: var(--rec-brand-strong); }
+.rec-consent__upload:focus-visible { outline: 2px solid var(--rec-brand); outline-offset: 2px; }
+.rec-consent__upload:disabled { opacity: .45; cursor: progress; }
+
+/* ---------- قسم النموذج ونافذة «تمت» ---------- */
+.rec-consent-box {
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--rec-line);
+    border-radius: 10px;
+    background: var(--rec-surface-2);
+    color: var(--rec-text);
+    text-align: start;
+}
+.rec-consent-box--dialog { margin-top: 4px; }
+.rec-consent-box__title { display: block; margin-bottom: 8px; font-size: 13.5px; font-weight: 700; }
+.rec-consent-box__title small { color: var(--rec-muted); font-weight: 500; }
+.rec-consent-box__current { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 10px; }
+.rec-consent-box__status { min-width: 0; font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
+.rec-consent-input { display: block; width: 100%; max-width: 100%; color: var(--rec-text); font-size: 13px; }
+.rec-consent-input::file-selector-button {
+    margin-inline-end: 10px;
+    padding: 6px 14px;
+    border: 1px solid var(--rec-line);
+    border-radius: 8px;
+    background: var(--rec-surface);
+    color: var(--rec-text);
+    font-family: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+.rec-consent-input:hover::file-selector-button { border-color: var(--rec-muted); }
+.rec-consent-input:focus-visible { outline: 2px solid var(--rec-brand); outline-offset: 2px; }
+.rec-consent-input:disabled { opacity: .6; }
+.rec-consent-box__hint { display: block; margin-top: 6px; color: var(--rec-muted); font-size: 12.5px; line-height: 1.6; }
+.rec-consent-box__message { margin-top: 6px; font-size: 13px; font-weight: 600; line-height: 1.6; overflow-wrap: anywhere; }
+.rec-consent-box__message:empty { display: none; }
+.rec-consent-box__message.is-error { color: #c0262d; }
+.rec-consent-box__message.is-ok { color: var(--rec-ok); }
+html.rec-dark .rec-consent-box__message.is-error { color: #ff8a8f; }
+.rec-consent-clear {
+    margin-top: 6px;
+    padding: 2px 0;
+    border: 0;
+    background: transparent;
+    color: var(--rec-brand-strong);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.rec-consent-clear:hover { text-decoration: underline; }
+.rec-consent-clear:focus-visible { outline: 2px solid var(--rec-brand); outline-offset: 2px; }
+
+/* ---------- إشعار الرفع ---------- */
+.rec-consent-notice { display: flex; align-items: flex-start; gap: 10px; max-width: 440px; background: #1f2937; line-height: 1.6; overflow-wrap: anywhere; }
+.rec-consent-notice.rec-toast--ok { background: #1b7f55; }
+.rec-consent-notice.rec-toast--error { background: #c0262d; }
+html.rec-dark .rec-consent-notice:not(.rec-toast--ok):not(.rec-toast--error) { background: #343b45; }

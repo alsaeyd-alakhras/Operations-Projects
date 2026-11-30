@@ -103,6 +103,8 @@
                     filters: JSON.stringify(filters), from_date: state.from_date, to_date: state.to_date
                 });
                 params[range.from] = state[range.from]; params[range.to] = state[range.to];
+                // يسمح لمن يستمع بتعديل معاملات قائمة القيم قبل إرسالها
+                $table.trigger('rec:options-params', [params, col]);
                 requests[col] = $.getJSON(config.urls.filterOptions, params)
                     .done(function (json) {
                         if ($menu.data('rec-token') !== token) return;

@@ -15,7 +15,8 @@ class RecordObserver
     {
         Logs::create([
             'type' => 'create',
-            'message' => 'تم أضافة مريض جديد : ' . $record->name,
+            // عمود الرسالة 255 حرفاً
+            'message' => mb_substr('تم أضافة مريض جديد : ' . $record->name, 0, 255),
             'user_id' => Auth::user()->id,
             'user_name' => Auth::user()->name,
         ]);
@@ -40,6 +41,10 @@ class RecordObserver
     {
         $changes = array_values(array_diff(array_keys($record->getChanges()), ['updated_at']));
         $only = fn (array $fields) => ! empty($changes) && empty(array_diff($changes, $fields));
+
+        if ($only(['consent_path', 'consent_name', 'consent_uploaded_at', 'consent_uploaded_by'])) {
+            return 'تم رفع ملف إقرار لمريض : '.$record->name;
+        }
 
         $events = [];
         if (in_array('done', $changes, true)) {
