@@ -1,0 +1,164 @@
+/* نافذة إضافة/تعديل السجل: العلامة الإجبارية، أخطاء الحقول، قوائم select2، المؤسسة، تنبيه الهوية المكررة.
+   الألوان من متغيرات records.css فتعمل في الوضعين الفاتح والداكن. */
+
+.rec-form { position: relative; }
+
+/* ---------- الإجباري والأخطاء والتلميحات ---------- */
+.rec-form .form-group { position: relative; }
+.rec-form .form-group.is-required > label::after { content: " *"; color: var(--rec-brand); }
+.rec-field-error { margin-top: 4px; color: #c0262d; font-size: 12.5px; font-weight: 600; line-height: 1.5; }
+html.rec-dark .rec-field-error { color: #ff8a8f; }
+.rec-field-hint { display: block; margin-top: 4px; color: var(--rec-muted); font-size: 12.5px; line-height: 1.5; }
+.rec-form textarea.form-control { height: auto; min-height: 62px; }
+.rec-note {
+    margin: 0 0 14px;
+    padding: 9px 12px;
+    border: 1px solid rgba(217, 140, 20, .35);
+    border-radius: 8px;
+    background: rgba(217, 140, 20, .12);
+    color: var(--rec-text);
+    font-size: 13px;
+    line-height: 1.6;
+}
+.rec-form #alerts { margin: 12px 0 0; white-space: pre-line; }
+.rec-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 5px;
+    padding: 2px 0;
+    border: 0;
+    background: transparent;
+    color: var(--rec-brand-strong);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.rec-link:hover { text-decoration: underline; }
+.rec-link:focus-visible { outline: 2px solid var(--rec-brand); outline-offset: 2px; }
+.rec-form .rec-btn:disabled { opacity: .6; cursor: default; }
+
+/* ---------- select2 داخل النافذة ---------- */
+#editRecord .select2-container--bootstrap4 .select2-selection--single {
+    height: 40px !important; /* القالب يفرض ارتفاعه بـ !important */
+    border: 1px solid var(--rec-line);
+    border-radius: 8px;
+    background: var(--rec-surface);
+    box-shadow: none;
+}
+#editRecord .select2-container--bootstrap4 .select2-selection--single .select2-selection__rendered {
+    padding-inline: 12px 28px;
+    color: var(--rec-text);
+    font-size: 14px;
+    line-height: 38px;
+    text-align: start;
+}
+#editRecord .select2-container--bootstrap4 .select2-selection__placeholder { color: var(--rec-muted); line-height: 38px; }
+/* السهم جهة اليسار في RTL حتى لا يغطي النص */
+#editRecord .select2-container--bootstrap4 .select2-selection--single .select2-selection__arrow { top: 0; right: auto; left: 8px; width: 20px; height: 38px; }
+#editRecord .select2-container--bootstrap4 .select2-selection--single .select2-selection__arrow b { top: 50%; border-top-color: var(--rec-muted); }
+#editRecord .select2-container--bootstrap4.select2-container--open .select2-selection__arrow b { border-color: transparent transparent var(--rec-muted); border-width: 0 4px 5px; }
+#editRecord .select2-container--bootstrap4.select2-container--focus .select2-selection,
+#editRecord .select2-container--bootstrap4.select2-container--open .select2-selection { border-color: var(--rec-brand); box-shadow: 0 0 0 3px var(--rec-ring); }
+#editRecord .select2-container--bootstrap4.select2-container--disabled .select2-selection { background: var(--rec-surface-2); box-shadow: none; }
+#editRecord .select2-container--bootstrap4.select2-container--disabled .select2-selection__rendered { color: var(--rec-muted); }
+#editRecord .form-group.has-error .select2-selection { border-color: #c0262d; }
+#editRecord .select2-dropdown {
+    border: 1px solid var(--rec-brand);
+    background: var(--rec-surface);
+    color: var(--rec-text);
+    box-shadow: var(--rec-shadow-pop);
+}
+#editRecord .select2-search__field {
+    border: 1px solid var(--rec-line);
+    border-radius: 6px;
+    background: var(--rec-surface-2);
+    color: var(--rec-text);
+}
+#editRecord .select2-results__option { background: var(--rec-surface); color: var(--rec-text); font-size: 14px; text-align: start; }
+#editRecord .select2-results__option[aria-selected="true"] { background: var(--rec-surface-2); font-weight: 700; }
+#editRecord .select2-results__option--highlighted,
+#editRecord .select2-results__option--highlighted[aria-selected] { background: var(--rec-brand); color: #fff; }
+.rec-s2-new { font-weight: 700; }
+
+/* ---------- إضافة مؤسسة ---------- */
+.rec-org-add {
+    margin-bottom: 14px;
+    padding: 14px 14px 12px;
+    border: 1px solid var(--rec-line);
+    border-radius: 10px;
+    background: var(--rec-surface-2);
+}
+.rec-org-add .form-group { margin-bottom: 10px; }
+.rec-org-add__message { margin: 0 0 10px; color: var(--rec-text); font-size: 13px; font-weight: 600; line-height: 1.6; }
+.rec-org-add__message.is-error { color: #c0262d; }
+.rec-org-add__message.is-warning { color: #8a5a00; }
+html.rec-dark .rec-org-add__message.is-error { color: #ff8a8f; }
+html.rec-dark .rec-org-add__message.is-warning { color: #f0b84a; }
+.rec-org-add__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.rec-org-add__actions .rec-field-hint { margin: 0; }
+
+/* ---------- الهوية المكررة ---------- */
+.rec-dup-hint { margin-bottom: 14px; }
+.rec-dup-hint__box {
+    padding: 9px 12px;
+    border: 1px solid rgba(217, 140, 20, .45);
+    border-radius: 8px;
+    background: rgba(217, 140, 20, .12);
+    color: var(--rec-text);
+    font-size: 13px;
+    line-height: 1.7;
+}
+.rec-dup-hint__box strong { display: block; }
+.rec-dup-hint__box ul { margin: 4px 0 0; padding-inline-start: 18px; }
+
+.rec-confirm {
+    position: absolute;
+    inset: 0;
+    z-index: 1060;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(16, 24, 40, .6);
+}
+.rec-confirm__card {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 880px;
+    max-height: 100%;
+    padding: 18px;
+    border: 1px solid var(--rec-line);
+    border-radius: 12px;
+    background: var(--rec-surface);
+    color: var(--rec-text);
+    box-shadow: var(--rec-shadow-pop);
+}
+.rec-confirm__title { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; color: var(--rec-text); font-size: 15px; font-weight: 800; }
+.rec-confirm__title .fe { color: #c98512; font-size: 20px; }
+.rec-confirm__body { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.rec-confirm__body table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.rec-confirm__body th,
+.rec-confirm__body td { padding: 8px 10px; border-bottom: 1px solid var(--rec-line); color: var(--rec-text); text-align: start; vertical-align: top; }
+.rec-confirm__body th { background: var(--rec-surface-2); font-weight: 700; white-space: nowrap; }
+.rec-confirm__body a { color: var(--rec-brand-strong); font-weight: 700; white-space: nowrap; }
+.rec-confirm__note { margin: 10px 0 0; color: var(--rec-muted); font-size: 13px; }
+.rec-confirm__actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+
+@media (max-width: 767px) {
+    .rec-form__foot #import_excel_btn { flex: 1 0 100%; }
+    .rec-confirm { padding: 8px; }
+    .rec-confirm__card { padding: 12px; }
+    .rec-confirm__actions .rec-btn,
+    .rec-org-add__actions .rec-btn { flex: 1; }
+    /* الجدول يصير بطاقات: كل خلية بعنوانها */
+    .rec-confirm__body thead { display: none; }
+    .rec-confirm__body table,
+    .rec-confirm__body tbody,
+    .rec-confirm__body tr,
+    .rec-confirm__body td { display: block; }
+    .rec-confirm__body tr { margin-bottom: 10px; border: 1px solid var(--rec-line); border-radius: 8px; }
+    .rec-confirm__body td { display: flex; justify-content: space-between; gap: 12px; padding: 6px 10px; }
+    .rec-confirm__body td::before { content: attr(data-label); color: var(--rec-muted); font-weight: 700; }
+}

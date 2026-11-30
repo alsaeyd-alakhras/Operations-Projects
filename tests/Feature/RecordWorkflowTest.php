@@ -280,10 +280,9 @@ class RecordWorkflowTest extends TestCase
         ];
 
         foreach ($records as $record) {
-            foreach (['', $this->branch()->id] as $target) {
-                if ((string) $target === (string) $record->branch_id) {
-                    continue;
-                }
+            // السجل الجديد لا يُرسل بلا فرع (إجباري في النموذج)؛ منع الإزالة نفسه مفحوص في الخدمة أعلاه
+            $targets = $record->branch_id ? [$this->branch()->id] : [$this->branch()->id, $this->branch()->id];
+            foreach ($targets as $target) {
                 $this->updateRecord($user, $record, $this->formPayload($record, ['branch_id' => $target]))
                     ->assertStatus(422)->assertJsonValidationErrors(['branch_id' => RecordWorkflow::REASON_BRANCH_LOCKED]);
             }

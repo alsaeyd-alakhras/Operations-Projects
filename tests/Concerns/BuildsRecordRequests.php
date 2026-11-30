@@ -86,6 +86,21 @@ trait BuildsRecordRequests
         return $changes + array_intersect_key($current, array_flip($fields));
     }
 
+    /** ما ترسله نافذة التعديل فعلاً: كل حقولها بقيم رد edit نصوصاً (الفارغ سلسلة فارغة)، مع ما تغيره. */
+    protected function modalPayload(User $user, Record $record, array $changes = []): array
+    {
+        $json = $this->ajaxAs($user)->get(route('records.edit', $record->id))->assertOk()->json();
+        $fields = ['done', 'date', 'name', 'financier_number', 'age', 'patient_ID', 'phone_number1', 'phone_number2', 'operation', 'doctor', 'amount', 'doctor_share', 'anesthesia', 'anesthesiologists_share', 'bed', 'private', 'notes', 'notes_2', 'address', 'displacement_address', 'displacement_status', 'income_status', 'family_burden', 'distributed', 'branch_id', 'eligible', 'branch_notes', 'management_status', 'management_notes', 'nomination_source'];
+        $payload = [];
+        foreach ($fields as $field) {
+            if (array_key_exists($field, $json)) {
+                $payload[$field] = is_bool($json[$field]) ? (string) (int) $json[$field] : (string) $json[$field];
+            }
+        }
+
+        return $changes + $payload;
+    }
+
     protected function branch(): Branch
     {
         return Branch::create(['name' => 'فرع '.Str::random(8)]);

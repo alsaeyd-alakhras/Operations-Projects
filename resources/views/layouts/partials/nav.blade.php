@@ -37,12 +37,25 @@
                 @php
                     $navUser = auth()->user();
                     $kwArchived = request()->routeIs('kuwaiti-cases.index') && request()->boolean('archived');
+                    // صفحات السجلات الخمس بترتيبها؛ الأرشيف بصلاحيته
+                    $stageIcons = ['new' => 'fe-inbox', 'nomination' => 'fe-user-check', 'done' => 'fe-check-circle', 'rejected' => 'fe-x-circle', 'archived' => 'fe-archive'];
+                    $yafaItems = [];
+                    foreach (\App\Models\Record::STAGES as $stageKey => $stageLabel) {
+                        if ($navUser->can($stageKey === \App\Models\Record::STAGE_ARCHIVED ? 'archive' : 'view', \App\Models\Record::class)) {
+                            $stageRoute = \App\Models\Record::STAGE_ROUTES[$stageKey];
+                            $yafaItems[] = ['label' => $stageLabel, 'icon' => $stageIcons[$stageKey], 'url' => route($stageRoute), 'active' => request()->routeIs($stageRoute)];
+                        }
+                    }
+                    $yafaLists = array_values(array_filter([
+                        $navUser->can('view', \App\Models\Financier::class) ? ['label' => 'الممولين', 'icon' => 'fe-dollar-sign', 'url' => route('financiers.index'), 'active' => request()->routeIs('financiers.*')] : null,
+                        $navUser->can('view', \App\Models\Doctor::class) ? ['label' => 'الأطباء', 'icon' => 'fe-plus-square', 'url' => route('doctors.index'), 'active' => request()->routeIs('doctors.*')] : null,
+                    ]));
+                    // فاصل بين صفحات الحالات وقوائم يافا
+                    if ($yafaItems && $yafaLists) {
+                        $yafaLists[0]['divider'] = true;
+                    }
                     $navGroups = [
-                        ['label' => 'يافا', 'icon' => 'fe-layers', 'items' => array_values(array_filter([
-                            $navUser->can('view', \App\Models\Record::class) ? ['label' => 'السجلات', 'icon' => 'fe-layers', 'url' => route('records.index'), 'active' => request()->routeIs('records.index')] : null,
-                            $navUser->can('archive', \App\Models\Record::class) ? ['label' => 'الأرشيف', 'icon' => 'fe-archive', 'url' => route('records.archived'), 'active' => request()->routeIs('records.archived')] : null,
-                            $navUser->can('view', \App\Models\Financier::class) ? ['label' => 'الممولين', 'icon' => 'fe-dollar-sign', 'url' => route('financiers.index'), 'active' => request()->routeIs('financiers.*')] : null,
-                        ]))],
+                        ['label' => 'يافا', 'icon' => 'fe-layers', 'items' => array_merge($yafaItems, $yafaLists)],
                         ['label' => 'الكويتي', 'icon' => 'fe-activity', 'items' => array_values(array_filter([
                             $navUser->can('view', \App\Models\KuwaitiCase::class) ? ['label' => 'حالات الكويتي', 'icon' => 'fe-activity', 'url' => route('kuwaiti-cases.index'), 'active' => request()->routeIs('kuwaiti-cases.*') && ! $kwArchived] : null,
                             $navUser->can('archive', \App\Models\KuwaitiCase::class) ? ['label' => 'أرشيف الكويتي', 'icon' => 'fe-archive', 'url' => route('kuwaiti-cases.index', ['archived' => 1]), 'active' => $kwArchived] : null,
@@ -67,6 +80,9 @@
                             </a>
                             <div class="dropdown-menu dropdown-menu-right rec-menu" aria-labelledby="navGroup{{ $gi }}">
                                 @foreach ($group['items'] as $item)
+                                    @if ($item['divider'] ?? false)
+                                        <div class="dropdown-divider"></div>
+                                    @endif
                                     <a class="dropdown-item {{ $item['active'] ? 'active' : '' }}" href="{{ $item['url'] }}"><i class="fe {{ $item['icon'] }} fe-16"></i> {{ $item['label'] }}</a>
                                 @endforeach
                             </div>

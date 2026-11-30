@@ -1,5 +1,6 @@
 {{--
-    صفحة جدول السجلات ($page = index | archived). المالك: متحكم الصفحات والمسار.
+    صفحة جدول السجلات لمرحلة واحدة. المالك: متحكم الصفحات والمسار.
+    $stage = مفتاح المرحلة (Record::STAGES)، و$page = index (صفحة «جديد») | nomination | done | rejected | archived.
     الأجزاء في partials/ لكل ميزة ملفها (docs/phase1-contracts.md).
 --}}
 @php
@@ -7,7 +8,8 @@
     $may = fn (string $ability) => $recordUser->can($ability, \App\Models\Record::class);
     $pageConfig = [
         'page' => $page,
-        'archived' => $page === 'archived' ? 1 : 0,
+        'stage' => $stage,
+        'archived' => $stage === \App\Models\Record::STAGE_ARCHIVED ? 1 : 0,
         'userId' => (int) $recordUser->id,
         'isBranchUser' => $recordUser->isBranchUser(),
         'csrf' => csrf_token(),
@@ -20,9 +22,11 @@
             'archived' => $may('archived'),
             'management' => $may('management'),
             'done' => $may('done') && ! $recordUser->isBranchUser(),
+            'viewArchive' => $may('archive'),
         ],
         'urls' => [
-            'index' => route($page === 'archived' ? 'records.archived' : 'records.index'),
+            'index' => route(\App\Models\Record::STAGE_ROUTES[$stage]),
+            'stageCounts' => route('records.stageCounts'),
             'filterOptions' => route('records.filterOptions'),
             'destroy' => route('records.destroy', ':id'),
             'archivedRow' => route('records.archivedRow'),
@@ -53,7 +57,7 @@
     <x-slot:extra_nav>
         @include('dashboard.records.partials.toolbar')
     </x-slot:extra_nav>
-    <div class="records-page">
+    <div class="records-page" data-stage="{{ $stage }}">
         @include('dashboard.records.partials.tabs')
         @include('dashboard.records.partials.search-panel')
         <div class="rec-card">

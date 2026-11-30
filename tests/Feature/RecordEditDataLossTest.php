@@ -30,7 +30,7 @@ class RecordEditDataLossTest extends TestCase
     {
         $user = $this->makeUser(self::EDIT_ABILITIES);
 
-        $this->ajaxAs($user)->post(route('records.store'), $this->requiredPayload(['name' => 'مريض الإضافة', 'user_id' => '', 'user_name' => 'منتحل']))->assertOk();
+        $this->ajaxAs($user)->post(route('records.store'), $this->strictPayload(['name' => 'مريض الإضافة', 'user_id' => '', 'user_name' => 'منتحل']))->assertOk();
 
         $record = Record::where('name', 'مريض الإضافة')->firstOrFail();
         $this->assertSame($user->id, (int) $record->user_id);
@@ -57,7 +57,7 @@ class RecordEditDataLossTest extends TestCase
     {
         $user = $this->makeUser(self::EDIT_ABILITIES);
 
-        $this->ajaxAs($user)->post(route('records.store'), $this->requiredPayload(['name' => 'بلا مالية'] + array_fill_keys(self::FINANCIAL, '9')))->assertOk();
+        $this->ajaxAs($user)->post(route('records.store'), $this->strictPayload(['name' => 'بلا مالية'] + array_fill_keys(self::FINANCIAL, '9')))->assertOk();
 
         $record = Record::where('name', 'بلا مالية')->firstOrFail();
         $this->assertRecordHas($record, array_fill_keys(self::FINANCIAL, null) + ['amount' => 2000]);
@@ -117,13 +117,14 @@ class RecordEditDataLossTest extends TestCase
 
     public function test_restricted_profile_can_add_a_record_with_allowed_fields_only(): void
     {
-        $profile = $this->restrictedProfile(['phone_number1']);
+        // كل الأعمدة الإجبارية ظاهرة (عدا التاريخ)، وعمود «ملاحظات» محجوب
+        $profile = $this->restrictedProfile(['patient_ID', 'age', 'phone_number1', 'operation', 'doctor', 'amount', 'branch_name', 'address', 'displacement_address', 'displacement_status', 'income_status', 'family_burden']);
         $user = $this->makeUser(self::EDIT_ABILITIES, ['column_profile_id' => $profile->id]);
 
-        $this->ajaxAs($user)->post(route('records.store'), ['name' => 'إضافة مقيدة', 'phone_number1' => '0590000000', 'doctor' => 'مخفي', 'done' => '1', 'date' => '2001-01-01'])->assertOk();
+        $this->ajaxAs($user)->post(route('records.store'), $this->strictPayload(['name' => 'إضافة مقيدة', 'notes' => 'مخفي', 'done' => 0, 'date' => '2001-01-01']))->assertOk();
 
         $record = Record::where('name', 'إضافة مقيدة')->firstOrFail();
-        $this->assertRecordHas($record, ['phone_number1' => '0590000000', 'doctor' => null, 'done' => 0, 'date' => now()->format('Y-m-d')]);
+        $this->assertRecordHas($record, ['notes' => null, 'done' => 0, 'date' => now()->format('Y-m-d')]);
     }
 
     public function test_partial_update_keeps_the_fields_that_were_not_sent(): void

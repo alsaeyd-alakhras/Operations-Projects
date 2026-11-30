@@ -6,8 +6,19 @@
         return value === null || value === undefined || value === '' || isNaN(value) ? '' :
             Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
+    // نص آمن داخل HTML وداخل قيمة خاصية
+    function attr(text) { return String(text).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+    // نصوص صفوف الجدول تصل من السيرفر مرمّزة (HTML escaped)؛ هذه ترجعها نصاً كما كُتب (textarea لا ينفذ شيئاً)
+    var decoder = document.createElement('textarea');
+    function decode(value) {
+        if (value === null || value === undefined) return '';
+        decoder.innerHTML = String(value);
+        return decoder.value;
+    }
 
     window.RecordsTable = {
+        escape: attr,
+        decode: decode,
         init: function (config) {
             var selectors = config.selectors || {};
             var $table = $(selectors.table || '#records-table');
@@ -67,7 +78,6 @@
                 $('.filterDropdownMenu').each(function () { resetMenu($(this)); });
                 updateIndicators(); reloadLast();
             }
-            function attr(text) { return String(text).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
             // بناء القائمة كنص HTML واحد (بدل آلاف عناصر jQuery) + اقتطاع النصوص الطويلة (الملاحظات) بالعرض فقط، القيمة الكاملة تبقى في value
             function listOptions($menu, values, selected, truncated, selectAll) {
                 var seen = {}, html = [], count = 0, chosen = {};
@@ -203,7 +213,8 @@
             $table.on('xhr.dt', function (_, __, json) {
                 if (!json) return;
                 $('#count_records').text(json.count === undefined ? '' : json.count);
-                $('#nav_count b').text(Number(json.recordsFiltered || 0).toLocaleString('en-US'));
+                // $meta قد لا يكون أُلحق بالصفحة بعد (يوضع عند أول رسم، وأول رد يسبقه)، فنكتب فيه مباشرة
+                $meta.find('#nav_count b').text(Number(json.recordsFiltered || 0).toLocaleString('en-US'));
                 totalKeys.forEach(function (key) {
                     if (json.totals && json.totals[key] !== undefined) $('#total_' + key).text(number(json.totals[key]));
                 });
@@ -213,11 +224,13 @@
                 var columnsCount = table.columns().visible().toArray().filter(Boolean).length;
                 $table.children('tbody').children('.rec-filler').remove();
                 $table.children('tbody').append($('<tr class="rec-filler" aria-hidden="true"></tr>').append($('<td>', { colspan: columnsCount })));
+                var info = table.page.info();
                 if (jumpToLast) {
                     jumpToLast = false;
-                    var info = table.page.info();
                     if (info.pages > 1 && info.page !== info.pages - 1) { table.page('last').draw('page'); return; }
                 }
+                // خروج آخر صفوف الصفحة (انتقال أو حذف) لا يترك المستخدم على صفحة فارغة
+                if (info.recordsDisplay > 0 && info.start >= info.recordsDisplay) { table.page('last').draw('page'); return; }
                 $table.closest('.dt-layout-table').scrollTop(0);
             });
 
@@ -300,7 +313,8 @@
     // ===== خلية ملاحظات طويلة: مقتطعة بعرض ثابت، والنص الكامل في نافذة صغيرة عند المرور =====
     RecordsTable.noteRender = function (data, type) {
         if (type !== 'display' || data === null || data === undefined || data === '') return data || '';
-        return '<span class="rec-note-cell" data-full="' + esc(data).replace(/"/g, '&quot;') + '">' + esc(data) + '</span>';
+        var text = attr(decode(data));
+        return '<span class="rec-note-cell" data-full="' + text + '">' + text + '</span>';
     };
     (function () {
         var $tip = null;
@@ -326,6 +340,8 @@
 
     // ===== عمود موافقة الإدارة =====
     // opts: { canManage: bool, url: '.../records/:id/management', csrf: '...', showServerError: bool }
+    // اختيارية: blockReason(row) سبب تعطيل القرار أو null؛ blockCaption(row) إظهار السبب تحت القائمة؛
+    // confirmRejection(row) وعد يُحل بسبب الرفض (يُلغى برفضه)؛ onSaved(res, row) بعد كل حفظ ناجح.
     var MGMT = {
         '': { label: 'لم يحدد', cls: 'gray' },
         pending: { label: 'قيد الانتظار', cls: 'amber' },
@@ -341,9 +357,13 @@
             var options = Object.keys(MGMT).map(function (key) {
                 return '<option value="' + key + '"' + (key === st.key ? ' selected' : '') + '>' + MGMT[key].label + '</option>';
             }).join('');
-            var hasNotes = $.trim(row.management_notes || '') !== '';
-            return '<span class="rec-mgmt"><select class="rec-mgmt-select rec-chip rec-chip--' + st.cls + '" data-id="' + esc(rowId(row)) + '" aria-label="حالة موافقة الإدارة">' + options + '</select>' +
-                '<button type="button" class="rec-mgmt-note' + (hasNotes ? ' has-notes' : '') + '" data-id="' + esc(rowId(row)) + '" title="' + (hasNotes ? esc(row.management_notes) : 'ملاحظات الإدارة') + '" aria-label="ملاحظات الإدارة"><i class="fe fe-message-square"></i></button></span>';
+            var notes = decode(row.management_notes), hasNotes = $.trim(notes) !== '';
+            var blocked = opts.blockReason ? decode(opts.blockReason(row)) : '';
+            var control = '<span class="rec-mgmt"><select class="rec-mgmt-select rec-chip rec-chip--' + st.cls + '" data-id="' + esc(rowId(row)) + '" aria-label="حالة موافقة الإدارة' + (blocked ? ' (' + attr(blocked) + ')' : '') + '"' + (blocked ? ' disabled' : '') + '>' + options + '</select>' +
+                '<button type="button" class="rec-mgmt-note' + (hasNotes ? ' has-notes' : '') + '" data-id="' + esc(rowId(row)) + '" title="' + (hasNotes ? attr(notes) : 'ملاحظات الإدارة') + '" aria-label="ملاحظات الإدارة"><i class="fe fe-message-square"></i></button></span>';
+            if (!blocked) return control;
+            var caption = opts.blockCaption && opts.blockCaption(row) ? '<small class="rec-mgmt-reason">' + attr(blocked) + '</small>' : '';
+            return '<span class="rec-mgmt-blocked" title="' + attr(blocked) + '">' + control + caption + '</span>';
         }
         function ctx($el) {
             var $td = $el.closest('td'), row = RecordsTable.table.row($el.closest('tr'));
@@ -356,9 +376,11 @@
                     res = res || {};
                     d.management_status = (res.status !== undefined ? res.status : status) || null;
                     d.management_status_label = res.status_label || MGMT[d.management_status || ''].label;
-                    d.management_notes = res.notes !== undefined ? res.notes : notes;
+                    // بيانات الصف تبقى مرمّزة كما تصل من السيرفر
+                    d.management_notes = attr((res.notes !== undefined ? res.notes : notes) || '');
                     c.$td.html(html(d));
                     RecordsTable.toast('تم حفظ موافقة الإدارة');
+                    if (opts.onSaved) opts.onSaved(res, d);
                 })
                 .fail(function (xhr) {
                     if (onFail) onFail();
@@ -373,9 +395,14 @@
         if (opts.canManage) {
             $(document).off('.recmgmt')
                 .on('change.recmgmt', '.rec-mgmt-select', function () {
-                    var $s = $(this), c = ctx($s), prev = c.data.management_status || '';
-                    $s.prop('disabled', true);
-                    save(c, $s.val(), c.data.management_notes || '', function () { $s.val(prev); }).always(function () { $s.prop('disabled', false); });
+                    var $s = $(this), c = ctx($s), prev = c.data.management_status || '', value = $s.val();
+                    function revert() { $s.val(prev); }
+                    function submit(notes) {
+                        $s.prop('disabled', true);
+                        save(c, value, notes, revert).always(function () { $s.prop('disabled', false); });
+                    }
+                    if (value === 'rejected' && opts.confirmRejection) { opts.confirmRejection(c.data).then(submit, revert); return; }
+                    submit(decode(c.data.management_notes));
                 })
                 .on('click.recmgmt', '.rec-mgmt-note', function (event) {
                     var $b = $(this), same = popCtx && popCtx.$btn[0] === this;
@@ -384,7 +411,7 @@
                     popCtx = $.extend(ctx($b), { $btn: $b });
                     $pop = $('<div class="rec-mgmt-pop" dir="rtl"><label>ملاحظات الإدارة</label><textarea rows="4" maxlength="2000"></textarea>' +
                         '<div class="rec-mgmt-pop-foot"><button type="button" class="rec-mgmt-cancel">إلغاء</button><button type="button" class="rec-mgmt-save">حفظ</button></div></div>').appendTo('body');
-                    $pop.find('textarea').val(popCtx.data.management_notes || '').trigger('focus');
+                    $pop.find('textarea').val(decode(popCtx.data.management_notes)).trigger('focus');
                     var r = this.getBoundingClientRect(), w = $pop.outerWidth(), h = $pop.outerHeight();
                     var left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2));
                     var top = r.bottom + 6 + h > window.innerHeight ? Math.max(8, r.top - h - 6) : r.bottom + 6;

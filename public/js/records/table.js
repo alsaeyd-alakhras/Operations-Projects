@@ -15,9 +15,42 @@ jQuery(function ($) {
         return plain(name, { render: function (data, type, row) { return row[name + '_label'] || ''; } });
     }
 
+    // خلية «تمت»: زر ✓ لمن يستطيع، ومع سبب المنع لمن يملك الصلاحية والحالة لا تسمح (row.flags من السيرفر)
+    function doneCell(data, type, row) {
+        var done = data == 1;
+        if (type !== 'display') return done ? 'نعم' : 'لا';
+        var flags = row.flags || {};
+        function button(cls, attributes, label) {
+            return '<button type="button" class="rec-done' + cls + '" ' + attributes + ' title="' + label + '" aria-label="' + label + '"><i class="fe fe-check" aria-hidden="true"></i></button>';
+        }
+        if (flags.can_mark_done) return button(' rec-done-btn', 'data-action="mark"', 'تمت العملية');
+        if (flags.can_unmark_done) return button(' is-done rec-done-btn', 'data-action="undo"', 'إلغاء «تمت»');
+        // done_block نص مرمّز من السيرفر، فيصلح داخل الخاصية بعد فكه وإعادة ترميزه
+        var reason = RecordsTable.escape(RecordsTable.decode(flags.done_block));
+        if (can.done && reason) {
+            return button(' is-blocked' + (done ? ' is-done' : ''), 'aria-disabled="true" data-reason="' + reason + '"', reason);
+        }
+        var state = done ? 'تمت العملية' : 'لم تتم';
+        return '<span class="rec-done is-static' + (done ? ' is-done' : '') + '" role="img" title="' + state + '" aria-label="' + state + '">' + (done ? '<i class="fe fe-check" aria-hidden="true"></i>' : '') + '</span>';
+    }
+
+    // قرار الإدارة: معطل بسبب المنع لمن يملك الصلاحية
+    var management = RecordsTable.managementColumn({
+        canManage: can.management, url: urls.management, csrf: config.csrf, showServerError: true,
+        blockReason: function (row) { return row.flags && !row.flags.can_decide ? row.flags.decision_block : null; },
+        // في صفحتي «تم التنفيذ» والأرشيف السبب نفسه لكل الصفوف فيكفي التلميح
+        blockCaption: function (row) { return row.flags.stage !== 'done' && row.flags.stage !== 'archived'; },
+        confirmRejection: function (row) { return page.confirmRejection(row); },
+        onSaved: function (response) {
+            page.reload(); // القرار يغير ما يتاح على الصف («تمت») وقد ينقل الحالة
+            page.refreshCounts();
+            page.notifyMoved(response);
+        }
+    });
+
     var columns = [
         { data: 'DT_RowIndex', name: 'DT_RowIndex', orderable: false, className: 'text-center' }, // عمود الترقيم التلقائي
-        plain('done', { className: 'text-center', render: function (data) { return '<input type="checkbox" ' + (data == 1 ? 'checked' : '') + ' disabled>'; } }),
+        plain('done', { className: 'text-center', render: doneCell }),
         plain('date'),
         plain('name', { className: 'sticky' }),
         plain('financier', { className: 'text-center' }),
@@ -31,7 +64,8 @@ jQuery(function ($) {
         plain('eligible_label'),
         plain('branch_name'),
         plain('branch_notes', { render: RecordsTable.noteRender }),
-        RecordsTable.managementColumn({ canManage: can.management, url: urls.management, csrf: config.csrf, showServerError: true })
+        management,
+        label('nomination_source')
     ].concat(page.slotColumns('consent'), [
         plain('amount', { className: 'rec-num', render: function (data) { return page.formatNumber(data, 2); } }),
         money('doctor_share'),
@@ -56,12 +90,16 @@ jQuery(function ($) {
         { data: 'edit', name: 'actions', orderable: false, searchable: false, className: 'rec-actions', render: function (data, type, row) {
             if (type !== 'display') return '';
             var html = '';
+            if (config.stage === 'rejected' && row.rejection) {
+                html += '<button type="button" class="btn btn-sm p-1 btn-icon rec-reason-btn" title="سبب الرفض" aria-label="سبب الرفض"><i class="fe fe-info"></i></button>';
+            }
             if (can.update) {
                 html += '<button class="btn btn-sm p-1 btn-icon text-primary edit_row" data-id="' + data + '" title="تعديل"><i class="fe fe-edit"></i></button>';
             }
             if (!config.isBranchUser) {
                 if (can.archived) {
-                    html += '<button class="btn btn-sm p-1 btn-icon text-primary archived_row" data-id="' + (row.archived || data) + '" title="' + (config.archived ? 'استرجاع' : 'أرشفة') + '"><i class="fe ' + (config.archived ? 'fe-chevrons-up' : 'fe-archive') + '"></i></button>';
+                    var archiveLabel = config.archived ? 'استعادة' : 'أرشفة';
+                    html += '<button class="btn btn-sm p-1 btn-icon text-primary archived_row" data-id="' + (row.archived || data) + '" title="' + archiveLabel + '" aria-label="' + archiveLabel + '"><i class="fe ' + (config.archived ? 'fe-chevrons-up' : 'fe-archive') + '"></i></button>';
                 }
                 if (can['delete']) {
                     html += '<button class="btn btn-icon p-1 text-danger delete_row" data-id="' + (row['delete'] || data) + '" title="حذف"><i class="fe fe-trash"></i></button>';
@@ -79,7 +117,10 @@ jQuery(function ($) {
         financialColumns: ['doctor_share', 'anesthesia', 'anesthesiologists_share', 'bed', 'private'],
         urls: { index: urls.index, filterOptions: urls.filterOptions },
         languageUrl: config.languageUrl,
-        params: function () { return page.params; },
+        // إظهار/إخفاء الأعمدة يُحفظ لكل صفحة
+        storageKey: 'rec-cols:' + config.userId + ':' + config.page,
+        // الصفحة الحالية تُرسل مع طلبات قوائم الفلاتر والتصدير والطباعة
+        params: function () { return $.extend({ stage: config.stage }, page.params); },
         columns: columns
     };
     if (config.allowedColumns) options.allowedColumns = config.allowedColumns;
@@ -96,6 +137,7 @@ jQuery(function ($) {
             success: function () {
                 alert('تم حذف العنصر بنجاح');
                 page.reload();
+                page.refreshCounts();
             },
             error: function (xhr, status, error) {
                 console.error('AJAX error:', status, error);
@@ -111,9 +153,10 @@ jQuery(function ($) {
             method: 'POST',
             headers: { 'X-CSRF-TOKEN': config.csrf },
             data: { id: $(this).data('id'), type: config.archived ? 'restore' : 'archived' },
-            success: function () {
+            success: function (response) {
                 page.reload();
-                alert('تم تحديث حالة السجل بنجاح');
+                page.refreshCounts();
+                if (!page.notifyMoved(response)) RecordsTable.toast('تم تحديث حالة السجل');
             },
             error: function (xhr, status, error) {
                 console.error('AJAX error:', status, error);

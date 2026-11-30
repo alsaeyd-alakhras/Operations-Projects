@@ -30,6 +30,16 @@ window.RecordsPage = (function ($) {
 
         url: function (template, id) { return template.replace(':id', id); },
         reload: function () { if (this.table) this.table.ajax.reload(null, false); },
+        // أعداد التبويبات بعد أي إجراء يغير مكان حالة
+        refreshCounts: function () {
+            var url = this.config.urls && this.config.urls.stageCounts;
+            if (!url) return;
+            $.getJSON(url).done(function (json) {
+                $.each((json && json.counts) || {}, function (stage, count) {
+                    $('.rec-tab[data-stage="' + stage + '"] .rec-tab__count').text(Number(count).toLocaleString('en-US'));
+                });
+            });
+        },
         formatNumber: function (number, min) {
             // التحقق إذا كانت القيمة فارغة أو غير صالحة كرقم
             if (number === null || number === undefined || isNaN(number)) {

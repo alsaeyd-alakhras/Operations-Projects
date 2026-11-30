@@ -1,0 +1,103 @@
+/* ==========================================================================
+   الممولين. يُحمّل بعد records.css (الرموز --rec-* وأنماط الجدول) و admin-pages.css.
+   ========================================================================== */
+
+/* ---------- Tabs ---------- */
+.fin-tabs {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    overflow-x: auto;
+    background: var(--rec-surface);
+    scrollbar-width: thin;
+}
+.fin-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 14px;
+    border: 1px solid var(--rec-line);
+    border-radius: 999px;
+    color: var(--rec-text);
+    font-size: 13.5px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.fin-tab:hover { background: var(--rec-brand-tint); color: var(--rec-brand-strong); text-decoration: none; }
+.fin-tab:focus-visible { outline: 2px solid var(--rec-brand); outline-offset: 1px; }
+.fin-tab b {
+    min-width: 26px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: var(--rec-no-bg);
+    color: var(--rec-muted);
+    font-size: 12px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+.fin-tab.is-active { background: var(--rec-brand); border-color: var(--rec-brand); color: #fff; }
+.fin-tab.is-active b { background: rgba(255, 255, 255, .22); color: #fff; }
+
+/* ---------- Table ---------- */
+.fin-page { --rec-actions-w: 136px; }
+.fin-page table.dataTable tbody td.fin-number { color: var(--rec-text) !important; font-weight: 700; }
+.fin-page table.dataTable tbody tr > td:nth-child(2):not(.fin-number) { color: var(--rec-text) !important; }
+.fin-page table.dataTable tfoot td.rec-num { text-align: end; }
+.fin-incomplete { margin-inline-start: 6px; font-size: 11.5px; }
+.fin-page td a.btn-icon.edit_row:hover { text-decoration: none; }
+
+/* ---------- Modals (light and dark) ---------- */
+.fin-modal .modal-content { background: var(--rec-surface); color: var(--rec-text); }
+.fin-modal .modal-header, .fin-modal .modal-footer { border-color: var(--rec-line); }
+.fin-modal .modal-title, .fin-modal .close { color: var(--rec-text); }
+.fin-modal .modal-footer { gap: 8px; }
+.fin-modal .rec-form { max-height: none; }
+
+/* ---------- Number notes (create / edit / add) ---------- */
+.fin-note { margin: 8px 0 0; color: var(--rec-muted); font-size: 12.5px; font-weight: 600; line-height: 1.6; }
+.fin-note:empty { display: none; }
+.fin-note--warn { padding: 8px 10px; border-radius: 8px; background: rgba(217, 140, 20, .16); color: #8a5a00; }
+.fin-note--danger { background: rgba(220, 38, 38, .13); color: #b4232a; }
+.fin-note[hidden], .fin-suggest[hidden] { display: none; }
+html.rec-dark .fin-note--warn { color: #f0b84a; }
+html.rec-dark .fin-note--danger { color: #ff8a8a; }
+.fin-suggest {
+    margin-top: 6px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--rec-brand);
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.fin-suggest:hover { text-decoration: underline; }
+
+/* ---------- Numbers without a financier ---------- */
+.fin-orphans .fin-tabs { margin-bottom: 16px; padding-inline: 0; background: transparent; }
+.fin-orphan-search { width: 230px; max-width: 100%; border-color: var(--rec-line); background: var(--rec-surface); color: var(--rec-text); }
+.fin-orphan-search:focus { background: var(--rec-surface); color: var(--rec-text); border-color: var(--rec-brand); box-shadow: 0 0 0 3px var(--rec-ring); }
+.fin-orphan-scroll { overflow-x: auto; }
+.fin-orphans .adm-table tfoot td {
+    padding: 11px 14px;
+    border: 0;
+    background: var(--rec-foot);
+    color: #fff;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+.fin-orphans .adm-table tfoot td.adm-num { text-align: end; }
+.fin-orphans .fin-orphan-add { height: 32px; padding: 0 12px; font-size: 13px; }
+
+/* ---------- Narrow screens ---------- */
+@media (max-width: 767px) {
+    .fin-tabs { padding-inline: 8px; }
+    /* العمود المثبت لا يغطي الجدول على الشاشات الضيقة: الإجراءات تنزلق مع الأعمدة */
+    .fin-page table.dataTable thead th.rec-actions { position: relative !important; left: auto; }
+    .fin-page table.dataTable tbody td.rec-actions,
+    .fin-page table.dataTable tfoot td.rec-actions { position: static; }
+    .fin-page .fin-name { display: inline-block; max-width: 150px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+    .fin-page .fin-incomplete { display: block; width: max-content; margin: 2px 0 0; }
+}

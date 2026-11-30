@@ -1,0 +1,107 @@
+/* ==========================================================================
+   Yafa doctors page. Loaded after records.css (tokens, .rec-btn, .rec-form)
+   and admin-pages.css (.adm-*).
+   ========================================================================== */
+
+.doc-page [hidden] { display: none !important; }
+
+.doc-alert {
+    margin-bottom: 14px;
+    padding: 10px 14px;
+    border: 1px solid var(--rec-brand);
+    border-radius: var(--rec-radius);
+    background: var(--rec-brand-tint);
+    color: var(--rec-text);
+    font-size: 14px;
+    font-weight: 600;
+}
+.doc-hint { margin: 0; font-size: 13px; color: var(--rec-muted); }
+
+/* ---------- Search ---------- */
+.doc-search {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--rec-line);
+}
+.doc-search .fe { font-size: 16px; color: var(--rec-muted); }
+.doc-search__input {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 420px;
+    height: 40px;
+    padding: 0 12px;
+    border: 1px solid var(--rec-line);
+    border-radius: 8px;
+    background: var(--rec-surface);
+    color: var(--rec-text);
+    font-size: 14px;
+}
+.doc-search__input::placeholder { color: var(--rec-muted); }
+.doc-search__input:focus { border-color: var(--rec-brand); box-shadow: 0 0 0 3px var(--rec-ring); outline: 0; }
+.doc-search__count { color: var(--rec-muted); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* ---------- Table ---------- */
+.doc-table td.adm-num { width: 1%; white-space: nowrap; text-align: center; }
+.doc-aliases { max-width: 460px; }
+.doc-chip {
+    display: inline-block;
+    margin: 2px 0 2px 4px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: var(--rec-no-bg);
+    color: var(--rec-text);
+    font-size: 12.5px;
+}
+.doc-none { color: var(--rec-muted); font-size: 12.5px; }
+
+.doc-actions { display: flex; justify-content: center; gap: 6px; }
+.doc-actions form { margin: 0; }
+.doc-act {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--rec-line);
+    border-radius: 8px;
+    background: var(--rec-surface);
+    color: var(--rec-text);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.doc-act:hover { border-color: var(--rec-brand); background: var(--rec-brand-tint); color: var(--rec-brand-strong); text-decoration: none; }
+.doc-act:focus-visible { outline: 2px solid var(--rec-brand); outline-offset: 1px; }
+.doc-act .fe { font-size: 15px; }
+
+/* ---------- Merge modal ---------- */
+.doc-modal { background: var(--rec-surface); color: var(--rec-text); }
+/* overflow visible: the searchable list may be taller than the dialog */
+.doc-modal .rec-form { max-height: none; }
+.doc-modal .rec-form__body { overflow: visible; padding-top: 16px; }
+.doc-modal .rec-form__foot { justify-content: flex-end; border-radius: 0 0 14px 14px; }
+.doc-modal .rec-btn:disabled { opacity: .55; cursor: not-allowed; }
+.doc-modal__text { font-size: 14px; line-height: 1.8; }
+
+/* ---------- Narrow screens: each doctor becomes a card ---------- */
+@media (max-width: 767px) {
+    .doc-table, .doc-table tbody, .doc-table tr, .doc-table td { display: block; width: 100%; }
+    .doc-table thead { display: none; }
+    .doc-table tbody tr { padding: 10px 14px; border-bottom: 1px solid var(--rec-line); background: var(--rec-surface); }
+    .doc-table tbody tr:last-child { border-bottom: 0; }
+    .doc-table tbody td,
+    .doc-table tbody tr:nth-of-type(even) td,
+    .doc-table tbody tr:hover td { padding: 3px 0; border: 0; border-radius: 0; background: transparent; }
+    .doc-table td.adm-idx { display: none; }
+    .doc-table td.adm-name { font-size: 15.5px; }
+    .doc-aliases { max-width: none; }
+    .doc-table td.doc-count { width: 100%; text-align: start; }
+    .doc-table td.doc-count::before { content: attr(data-label) ": "; color: var(--rec-muted); font-size: 13px; }
+    .doc-table td.adm-act { width: 100%; padding-top: 8px; }
+    .doc-actions { justify-content: flex-start; flex-wrap: wrap; }
+    .doc-search__input { max-width: none; }
+}

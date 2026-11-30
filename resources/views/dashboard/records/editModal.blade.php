@@ -1,7 +1,9 @@
 @php
     // الحقل مقفل ليوزر الفرع، أو لعمود خارج ملف الأعمدة المقيّد؛ الحقل المقفل لا يُرسل عند الحفظ (والسيرفر يتجاهله)
+    // العلامة الإجبارية ورسائل الأخطاء يضيفها public/js/records/form.js بحسب السجل (جديد أو قديم)
+    $isBranchUser = auth()->user()->isBranchUser();
     $allowedColumns = auth()->user()->allowedRecordColumns();
-    $locked = fn (string $column) => auth()->user()->isBranchUser() || ($allowedColumns !== null && ! in_array($column, $allowedColumns, true));
+    $locked = fn (string $column) => $isBranchUser || ($allowedColumns !== null && ! in_array($column, $allowedColumns, true));
 @endphp
 <div class="rec-form__head">
     <h5 class="rec-form__title" id="recordFormTitle">السجل</h5>
@@ -10,11 +12,16 @@
 <div class="rec-form__body">
     <div class="alert alert-danger" role="alert" id="alerts" style="display: none;"></div>
 
+    {{-- المكتب يقرر من النموذج: قسمه أولاً --}}
+    @if ($isBranchUser)
+        @include('dashboard.records.partials.form-decision')
+    @endif
+
     <section class="rec-section">
         <h6 class="rec-section__title">بيانات المريض</h6>
         <div class="row">
             <div class="form-group col-md-6">
-                <x-form.input name="name" label="اسم المريض" required list="names_list" :disabled="$locked('name')" />
+                <x-form.input name="name" label="اسم المريض" list="names_list" maxlength="255" autocomplete="off" :disabled="$locked('name')" />
                 <datalist id="names_list">
                     @foreach ($names as $name)
                         <option value="{{$name}}">
@@ -22,22 +29,24 @@
                 </datalist>
             </div>
             <div class="form-group col-md-3">
-                <x-form.input name="patient_ID" maxlength="9" label="رقم الهوية" required :disabled="$locked('patient_ID')" />
+                <x-form.input name="patient_ID" maxlength="9" inputmode="numeric" autocomplete="off" label="رقم الهوية" :disabled="$locked('patient_ID')" />
             </div>
             <div class="form-group col-md-3">
-                <x-form.input type="number" step="0.1" name="age" min="0" label="عمر المريض" required :disabled="$locked('age')" />
+                {{-- نصي: بعض الأعمار القديمة ليست أرقاماً (مثل 6m) وحقل الرقم يفرغها --}}
+                <x-form.input name="age" inputmode="decimal" autocomplete="off" label="عمر المريض" :disabled="$locked('age')" />
+            </div>
+            <div class="col-12 rec-dup-hint" id="duplicateHint" role="status" style="display: none;"></div>
+            <div class="form-group col-md-3">
+                <x-form.input name="phone_number1" maxlength="10" inputmode="tel" autocomplete="off" label="جوال 1" :disabled="$locked('phone_number1')" />
             </div>
             <div class="form-group col-md-3">
-                <x-form.input name="phone_number1" maxlength="10" label="جوال 1" required :disabled="$locked('phone_number1')" />
-            </div>
-            <div class="form-group col-md-3">
-                <x-form.input name="phone_number2" maxlength="10" label="جوال 2"  :disabled="$locked('phone_number2')" />
+                <x-form.input name="phone_number2" maxlength="10" inputmode="tel" autocomplete="off" label="جوال 2" :disabled="$locked('phone_number2')" />
             </div>
             <div class="form-group col-md-6">
-                <x-form.input name="address" label="العنوان الحالي" :disabled="$locked('address')" />
+                <x-form.input name="address" label="العنوان الحالي" maxlength="255" :disabled="$locked('address')" />
             </div>
             <div class="form-group col-md-6">
-                <x-form.input name="displacement_address" label="العنوان السابق (إذا كان نازح)" :disabled="$locked('displacement_address')" />
+                <x-form.input name="displacement_address" label="العنوان السابق (غير النازح يكتب عنوانه نفسه)" maxlength="255" :disabled="$locked('displacement_address')" />
             </div>
         </div>
     </section>
@@ -80,44 +89,6 @@
                     <option value="0">لا</option>
                 </select>
             </div>
-            @if (!auth()->user()->isBranchUser())
-            <div class="form-group col-md-3">
-                <label for="branch_id">الفرع</label>
-                <select name="branch_id" id="branch_id" class="form-control form-control-alternative" {{ $locked('branch_name') ? 'disabled' : '' }}>
-                    <option value="">بدون فرع</option>
-                    @foreach (\App\Models\Branch::orderBy('name')->get() as $branch)
-                        <option value="{{ $branch->id }}">{{ $branch->name }}</option>
-                    @endforeach
-                </select>
-            </div>
-            @endif
-            <div class="form-group col-md-3">
-                <label for="eligible">يستحق</label>
-                <select name="eligible" id="eligible" class="form-control form-control-alternative" {{ auth()->user()->isBranchUser() ? '' : 'disabled' }}>
-                    <option value="">لم يُحدد</option>
-                    <option value="1">نعم</option>
-                    <option value="0">لا</option>
-                </select>
-            </div>
-            <div class="form-group col-md-6">
-                <label for="branch_notes">ملاحظات الفرع</label>
-                <textarea name="branch_notes" id="branch_notes" rows="2" class="form-control form-control-alternative" {{ auth()->user()->isBranchUser() ? '' : 'disabled' }}></textarea>
-            </div>
-            @can('management','App\\Models\Record')
-            <div class="form-group col-md-3">
-                <label for="management_status">حالة موافقة الإدارة</label>
-                <select name="management_status" id="management_status" class="form-control form-control-alternative">
-                    <option value="">لم يحدد</option>
-                    @foreach (App\Models\Record::MANAGEMENT_STATUSES as $key => $label)
-                        <option value="{{ $key }}">{{ $label }}</option>
-                    @endforeach
-                </select>
-            </div>
-            <div class="form-group col-md-9">
-                <label for="management_notes">ملاحظات الإدارة</label>
-                <textarea name="management_notes" id="management_notes" rows="2" class="form-control form-control-alternative"></textarea>
-            </div>
-            @endcan
         </div>
     </section>
 
@@ -126,21 +97,13 @@
         <div class="row">
             <div class="form-group col-md-3">
                 @can('date','App\\Models\Record')
-                    <x-form.input type="date" name="date" label="التاريخ"  required :disabled="$locked('date')" />
+                    <x-form.input type="date" name="date" label="التاريخ" :disabled="$locked('date')" />
                 @else
                     <x-form.input type="date" name="date" label="التاريخ" readonly :disabled="$locked('date')" />
                 @endcan
             </div>
             <div class="form-group col-md-3">
-                <x-form.input type="number" name="financier_number" list="financier_numbers_list" label="رقم الممول" :disabled="$locked('financier_number')" />
-                <datalist id="financier_numbers_list">
-                    @foreach ($financiers as $financier)
-                        <option value="{{$financier}}">
-                    @endforeach
-                </datalist>
-            </div>
-            <div class="form-group col-md-3">
-                <x-form.input name="operation" list="operations_list" label="العملية" required :disabled="$locked('operation')" />
+                <x-form.input name="operation" list="operations_list" label="العملية" maxlength="255" autocomplete="off" :disabled="$locked('operation')" />
                 <datalist id="operations_list">
                     @foreach ($operations as $operation)
                         <option value="{{$operation}}">
@@ -148,15 +111,14 @@
                 </datalist>
             </div>
             <div class="form-group col-md-3">
-                <x-form.input name="doctor" list="doctors_list" label="اسم الطبيب" required :disabled="$locked('doctor')" />
-                <datalist id="doctors_list">
-                    @foreach ($doctors as $doctor)
-                        <option value="{{$doctor}}">
-                    @endforeach
-                </datalist>
+                <label for="doctor">اسم الطبيب</label>
+                {{-- الخيارات تُحمّل من قائمة الأطباء (select2 ويقبل اسماً جديداً) --}}
+                <select name="doctor" id="doctor" class="form-control form-control-alternative" {{ $locked('doctor') ? 'disabled' : '' }}>
+                    <option value=""></option>
+                </select>
             </div>
             <div class="form-group col-md-3">
-                <x-form.input name="anesthesia" list="anesthesias_list" label="طبيب التخدير" :disabled="$locked('anesthesia')" />
+                <x-form.input name="anesthesia" list="anesthesias_list" label="طبيب التخدير" maxlength="255" autocomplete="off" :disabled="$locked('anesthesia')" />
                 <datalist id="anesthesias_list">
                     @foreach ($anesthesias as $anesthesia)
                         <option value="{{$anesthesia}}">
@@ -170,7 +132,7 @@
         <h6 class="rec-section__title">المالية</h6>
         <div class="row">
             <div class="form-group col-md-3">
-                <x-form.input type="number" min="0" name="amount" label="م مطلوب"  required :disabled="$locked('amount')" />
+                <x-form.input type="number" min="0" name="amount" label="التكلفة (المبلغ المطلوب)" :disabled="$locked('amount')" />
             </div>
             @can('financial','App\\Models\Record')
             <div class="form-group col-md-3">
@@ -201,11 +163,74 @@
             {{-- لا تظهر عند الإضافة، وتحتاج صلاحية «تمت العملية» --}}
             <div class="form-group col-md-3 editForm">
                 <label class="rec-check" for="done"><input type="checkbox" name="done" id="done" {{ $locked('done') || ! auth()->user()->can('done', \App\Models\Record::class) ? 'disabled' : '' }}> تمت العملية</label>
+                <small class="rec-field-hint" id="doneHint" style="display: none;"></small>
             </div>
             <div class="form-group col-md-3 editForm">
                 <x-form.input name="user_name" label="اسم المستخدم"  disabled />
             </div>
             @include('dashboard.records.partials.consent-form')
+        </div>
+    </section>
+
+    @if (! $isBranchUser)
+        @include('dashboard.records.partials.form-decision')
+    @endif
+
+    {{-- آخر النموذج: جهة الترشيح، والمؤسسة هي الممول --}}
+    <section class="rec-section">
+        <h6 class="rec-section__title">جهة الترشيح</h6>
+        <p class="rec-note" id="legacyNote" style="display: none;">سجل قديم: يُحفظ دون استكمال النواقص. إذا اخترت له جهة ترشيح صار كالسجل الجديد (كل الحقول الإجبارية، وموافقة الإدارة قبل «تمت»).</p>
+        <div class="row">
+            <div class="form-group col-md-4">
+                <label for="nomination_source">جهة الترشيح</label>
+                <select name="nomination_source" id="nomination_source" class="form-control form-control-alternative" {{ $locked('nomination_source') ? 'disabled' : '' }}>
+                    <option value="">غير محددة (سجل قديم)</option>
+                    @foreach (\App\Models\Record::NOMINATION_SOURCES as $key => $label)
+                        <option value="{{ $key }}">{{ $label }}</option>
+                    @endforeach
+                </select>
+            </div>
+            @if (! $locked('financier_number'))
+            <div class="form-group col-md-5" id="organisationBox" style="display: none;">
+                <label for="org_picker">المؤسسة</label>
+                <select id="org_picker" class="form-control form-control-alternative">
+                    <option value=""></option>
+                </select>
+                @if (! $locked('financier'))
+                    <button type="button" class="rec-link" id="orgNewButton"><i class="fe fe-plus"></i> مؤسسة جديدة</button>
+                @endif
+            </div>
+            @endif
+            <div class="form-group col-md-3">
+                <x-form.input name="financier_number" inputmode="numeric" autocomplete="off" list="financier_numbers_list" label="رقم الممول" :disabled="$locked('financier_number')" />
+                <datalist id="financier_numbers_list">
+                    @foreach ($financiers as $financier)
+                        <option value="{{$financier}}">
+                    @endforeach
+                </datalist>
+            </div>
+            @if (! $locked('financier_number') && ! $locked('financier'))
+            <div class="col-12" id="orgAdd" style="display: none;">
+                <div class="rec-org-add">
+                    <div class="row">
+                        <div class="form-group col-md-8">
+                            <label for="org_new_name">اسم المؤسسة الجديدة</label>
+                            <input type="text" id="org_new_name" class="form-control" maxlength="255" autocomplete="off">
+                        </div>
+                        <div class="form-group col-md-4">
+                            <label for="org_new_number">رقم الممول (مقترح ويمكن تعديله)</label>
+                            <input type="text" id="org_new_number" class="form-control" inputmode="numeric" maxlength="12" autocomplete="off">
+                        </div>
+                    </div>
+                    <p class="rec-org-add__message" id="orgAddMessage" role="alert" style="display: none;"></p>
+                    <div class="rec-org-add__actions">
+                        <button type="button" class="rec-btn rec-btn--primary" id="orgAddSave">إضافة المؤسسة</button>
+                        <button type="button" class="rec-btn" id="orgAddCancel">إلغاء الإضافة</button>
+                        <small class="rec-field-hint">تُستكمل بقية بياناتها لاحقاً من صفحة الممولين.</small>
+                    </div>
+                </div>
+            </div>
+            @endif
         </div>
     </section>
 </div>
@@ -214,4 +239,16 @@
     @include('dashboard.records.partials.import-form-button')
     <button type="button" class="rec-btn" data-dismiss="modal"><i class="fe fe-x"></i> إلغاء</button>
     <button type="button" id="update" class="btn rec-btn rec-btn--primary"><i class="fe fe-check"></i> حفظ التعديلات</button>
+</div>
+
+{{-- تأكيد الحفظ عند وجود سجل سابق بنفس رقم الهوية (تنبيه لا منع) --}}
+<div class="rec-confirm" id="duplicateConfirm" role="alertdialog" aria-modal="true" aria-labelledby="duplicateTitle" style="display: none;">
+    <div class="rec-confirm__card">
+        <h6 class="rec-confirm__title" id="duplicateTitle"><i class="fe fe-alert-triangle"></i> <span></span></h6>
+        <div class="rec-confirm__body" id="duplicateList"></div>
+        <div class="rec-confirm__actions">
+            <button type="button" class="rec-btn" id="duplicateBack">رجوع للتعديل</button>
+            <button type="button" class="rec-btn rec-btn--primary" id="duplicateSave">تأكيد وحفظ</button>
+        </div>
+    </div>
 </div>

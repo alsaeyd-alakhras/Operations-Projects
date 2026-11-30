@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Financier;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Maatwebsite\Excel\Facades\Excel;
 use Mccarlosen\LaravelMpdf\Facades\LaravelMpdf as PDF;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -27,6 +28,11 @@ class FinancierPermissionsTest extends TestCase
             'destroy' => ['destroy', 'financiers.delete', 302],
             'print all' => ['printAll', 'financiers.print', 200],
             'print single' => ['printSingle', 'financiers.print', 200],
+            'table data' => ['data', 'financiers.view', 200],
+            'filter options' => ['filterOptions', 'financiers.view', 200],
+            'export' => ['export', 'financiers.print', 200],
+            'orphans' => ['orphans', 'financiers.view', 200],
+            'add orphan' => ['storeOrphan', 'financiers.create', 302],
         ];
     }
 
@@ -37,6 +43,7 @@ class FinancierPermissionsTest extends TestCase
         // كل صلاحيات الممولين الأخرى لا تكفي
         $others = array_diff(['financiers.view', 'financiers.create', 'financiers.update', 'financiers.delete', 'financiers.print'], [$ability]);
         PDF::shouldReceive('loadView')->never();
+        $this->makeRecord(['financier_number' => '987001']);
 
         foreach ([$this->makeUser($others), $this->makeUser([], ['branch_id' => \App\Models\Branch::create(['name' => 'فرع الممولين'])->id])] as $user) {
             $this->perform($action, $user, $financier)->assertForbidden();
@@ -58,8 +65,11 @@ class FinancierPermissionsTest extends TestCase
             }
         });
 
+        Excel::fake();
+
         foreach ([$this->makeUser([$ability]), $this->makeSuperAdmin()] as $index => $user) {
             $financier = $this->financier($index);
+            $this->makeRecord(['financier_number' => (string) (987001 + $index)]);
             $this->perform($action, $user, $financier, $index)->assertStatus($status);
 
             match ($action) {
@@ -67,8 +77,33 @@ class FinancierPermissionsTest extends TestCase
                 'update' => $this->assertDatabaseHas('financiers', ['id' => $financier->id, 'name' => 'ممول معدل']),
                 'archive' => $this->assertDatabaseHas('financiers', ['id' => $financier->id, 'archive' => 1]),
                 'destroy' => $this->assertDatabaseMissing('financiers', ['id' => $financier->id]),
+                'storeOrphan' => $this->assertDatabaseHas('financiers', ['financier_number' => (string) (987001 + $index), 'name' => 'ممول من السجلات']),
                 default => null,
             };
+        }
+    }
+
+    public function test_number_check_needs_the_create_or_update_ability(): void
+    {
+        $url = route('financiers.checkNumber', ['number' => 5]);
+
+        $this->actingAs($this->makeUser(['financiers.view', 'financiers.delete', 'financiers.print']))->getJson($url)->assertForbidden();
+        foreach (['financiers.create', 'financiers.update'] as $ability) {
+            $this->actingAs($this->makeUser([$ability]))->getJson($url)->assertOk();
+        }
+    }
+
+    public function test_row_actions_and_toolbar_follow_the_abilities(): void
+    {
+        $forms = ['finDeleteForm', 'finArchiveForm', 'finPrintSingleForm', 'exportExcelForm', 'print-report', route('financiers.create')];
+        $html = $this->actingAs($this->makeUser(['financiers.view']))->get(route('financiers.index'))->assertOk()->getContent();
+        foreach ($forms as $needle) {
+            $this->assertStringNotContainsString($needle, $html);
+        }
+
+        $html = $this->actingAs($this->makeSuperAdmin())->get(route('financiers.index'))->assertOk()->getContent();
+        foreach ($forms as $needle) {
+            $this->assertStringContainsString($needle, $html);
         }
     }
 
@@ -104,6 +139,11 @@ class FinancierPermissionsTest extends TestCase
             'destroy' => $this->delete(route('financiers.destroy', $financier->id)),
             'printAll' => $this->post(route('financiers.print'), ['type' => 'all']),
             'printSingle' => $this->post(route('financiers.print'), ['type' => 'single', 'id' => $financier->id]),
+            'data' => $this->getJson(route('financiers.index'), ['X-Requested-With' => 'XMLHttpRequest']),
+            'filterOptions' => $this->getJson(route('financiers.filterOptions', ['column' => 'name'])),
+            'export' => $this->post(route('financiers.export')),
+            'orphans' => $this->get(route('financiers.orphans')),
+            'storeOrphan' => $this->post(route('financiers.orphans.store'), ['financier_number' => (string) (987001 + $index), 'name' => 'ممول من السجلات']),
         };
     }
 }

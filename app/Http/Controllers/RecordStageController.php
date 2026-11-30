@@ -42,16 +42,24 @@ class RecordStageController extends Controller
         ] + RecordWorkflow::saveSummary($record, $previousStage));
     }
 
-    /** زر «تمت»: لم يُنفذ بعد (القاعدة جاهزة في RecordWorkflow::markDone). */
-    public function markDone(Record $record)
+    /** زر «تمت»: الحالة تنتقل إلى «تم التنفيذ». */
+    public function markDone(Request $request, Record $record)
     {
-        abort(501);
+        $this->authorizeDone($request);
+        $previousStage = $record->stage;
+        $this->workflow->markDone($record, $request->user());
+
+        return $this->doneResponse('تم تحديد «تمت العملية»', $record, $previousStage);
     }
 
-    /** إلغاء «تمت»: لم يُنفذ بعد (القاعدة جاهزة في RecordWorkflow::unmarkDone). */
-    public function unmarkDone(Record $record)
+    /** إلغاء «تمت»: الحالة ترجع إلى صفحتها المحسوبة. */
+    public function unmarkDone(Request $request, Record $record)
     {
-        abort(501);
+        $this->authorizeDone($request);
+        $previousStage = $record->stage;
+        $this->workflow->unmarkDone($record, $request->user());
+
+        return $this->doneResponse('تم إلغاء «تمت العملية»', $record, $previousStage);
     }
 
     public function archivedRow(Request $request)
@@ -60,6 +68,7 @@ class RecordStageController extends Controller
         $this->denyBranchUser($request);
         if($request->ajax()) {
             $record = Record::findOrFail($request->id);
+            $previousStage = $record->stage;
             $type = $request->type;
             if($type == 'restore') {
                 $record->archived = 0;
@@ -68,7 +77,21 @@ class RecordStageController extends Controller
                 $record->archived = 1;
             }
             $record->save();
-            return response()->json($record->only(['id', 'archived']));
+            // لا ترجع أي بيانات من السجل: رقمه وحالة أرشفته والصفحة التي انتقل إليها
+            return response()->json($record->only(['id', 'archived']) + RecordWorkflow::saveSummary($record, $previousStage));
         }
+    }
+
+    /** «تمت» وإلغاؤها: بصلاحيتها، لغير الفروع، ولمن عمود «تمت» مسموح في ملف أعمدته. */
+    private function authorizeDone(Request $request): void
+    {
+        $this->authorize('done', Record::class);
+        $this->denyBranchUser($request);
+        abort_unless($this->columnAllowed('done'), 403);
+    }
+
+    private function doneResponse(string $message, Record $record, string $previousStage)
+    {
+        return response()->json(['message' => $message, 'done' => $record->isDone()] + RecordWorkflow::saveSummary($record, $previousStage));
     }
 }

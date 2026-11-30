@@ -88,7 +88,7 @@
         <table class="blueTable">
             <thead>
                 <tr>
-                    <td colspan="12" style="border:0;">
+                    <td colspan="13" style="border:0;">
                         <p>
                             <span>مستشفى يافا الطبي</span> /
                             <span>مشروع إجراء عمليات جراحية وتدخلات طبية</span>
@@ -96,8 +96,11 @@
                     </td>
                 </tr>
                 <tr>
-                    <td colspan="11" align="center" style="color: #000;border:0; margin-bottom: 20px;">
-                        <h1>تقرير الممولين</h1>
+                    <td colspan="13" align="center" style="color: #000;border:0; margin-bottom: 20px;">
+                        <h1>تقرير الممولين{{ $archived ? ' (الأرشيف)' : '' }}</h1>
+                        @if ($filtered)
+                            <span>حسب البحث والفلاتر الحالية</span>
+                        @endif
                     </td>
                 </tr>
                 <tr style="background: #dddddd;">
@@ -106,12 +109,13 @@
                     <th>الاسم</th>
                     <th>المرحلة</th>
                     <th>اسم المدير</th>
-                    <th>الملبع ش</th>
-                    <th>عدد الحالات</th>
-                    <th  style="text-align: center;">إنتهاء <br> المشروع</th>
-                    <th  style="text-align: center;">دفع <br> المشروع</th>
-                    <th  style="text-align: center;">توزيع <br> المشروع</th>
-                    <th  style="text-align: center;">أرشفة <br> المشروع</th>
+                    <th>المبلغ ش</th>
+                    <th>عدد <br> الحالات</th>
+                    <th>الحالات <br> المسجلة</th>
+                    <th>الحالات <br> المنفذة</th>
+                    @foreach (\App\Models\Financier::FLAGS as $flagLabel)
+                        <th style="text-align: center;">{!! str_replace(' ', ' <br> ', e($flagLabel)) !!}</th>
+                    @endforeach
                 </tr>
             </thead>
             <tbody>
@@ -119,33 +123,30 @@
                     <tr >
                         <td>{{$loop->iteration}}</td>
                         <td>{{$financier->financier_number}}</td>
-                        <td>{{$financier->name}}</td>
+                        <td style="white-space: normal;">{{$financier->name}}</td>
                         <td>{{$financier->stage}}</td>
-                        <td>{{$financier->manager_name}}</td>
-                        <td>{{$financier->amount_ils}}</td>
-                        <td  style="text-align: center;">{{$financier->number_cases}}</td>
-                        <td style="text-align: center;">
-                            @if ($financier->completion_project == 1)
-                                <p style="font-family: Helvetica, Arial, Sans-Serif; font-size: 16px;">&#9745;</p>
-                            @endif
-                        </td>
-                        <td style="text-align: center;">
-                            @if ($financier->push_project == 1)
-                                <p style="font-family: Helvetica, Arial, Sans-Serif; font-size: 16px;">&#9745;</p>
-                            @endif
-                        </td>
-                        <td style="text-align: center;">
-                            @if ($financier->project_distribution == 1)
-                                <p style="font-family: Helvetica, Arial, Sans-Serif; font-size: 16px;">&#9745;</p>
-                            @endif
-                        </td>
-                        <td style="text-align: center;">
-                            @if ($financier->project_archive == 1)
-                                <p style="font-family: Helvetica, Arial, Sans-Serif; font-size: 16px;">&#9745;</p>
-                            @endif
-                        </td>
+                        <td>{{$financier->maneger_name}}</td>
+                        <td>{{ is_null($financier->amount_ils) ? '' : number_format($financier->amount_ils, 2) }}</td>
+                        <td style="text-align: center;">{{$financier->number_cases}}</td>
+                        <td style="text-align: center;">{{ (int) $financier->registered_cases }}</td>
+                        <td style="text-align: center;">{{ (int) $financier->done_cases }}</td>
+                        @foreach (array_keys(\App\Models\Financier::FLAGS) as $flag)
+                            <td style="text-align: center;">
+                                @if ($financier->{$flag} == 1)
+                                    <p style="font-family: Helvetica, Arial, Sans-Serif; font-size: 16px;">&#9745;</p>
+                                @endif
+                            </td>
+                        @endforeach
                     </tr>
-                    @endforeach
+                @endforeach
+                <tr style="background: #dddddd; font-weight: bold;">
+                    <td colspan="5">المجموع (عدد الممولين: {{ $financiers->count() }})</td>
+                    <td>{{ number_format($totals['amount_ils'], 2) }}</td>
+                    <td style="text-align: center;">{{ $totals['number_cases'] }}</td>
+                    <td style="text-align: center;">{{ $totals['registered_cases'] }}</td>
+                    <td style="text-align: center;">{{ $totals['done_cases'] }}</td>
+                    <td colspan="4"></td>
+                </tr>
             </tbody>
         </table>
         <htmlpagefooter name="page-footer">

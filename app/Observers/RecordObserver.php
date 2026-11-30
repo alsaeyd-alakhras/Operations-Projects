@@ -26,15 +26,42 @@ class RecordObserver
      */
     public function updated(Record $record): void
     {
-        $changes = array_values(array_diff(array_keys($record->getChanges()), ['updated_at']));
-        $isBranchUpdate = !empty($changes) && empty(array_diff($changes, ['eligible', 'branch_notes']));
-        $isManagementUpdate = !empty($changes) && empty(array_diff($changes, ['management_status', 'management_notes']));
         Logs::create([
             'type' => 'update',
-            'message' => $isBranchUpdate ? 'تم تحديث استحقاق/ملاحظات الفرع لمريض' : ($isManagementUpdate ? 'تم تحديث موافقة الإدارة لمريض : ' . $record->name : 'تم  تعديل بيانات مريض : ' . $record->name),
+            // عمود الرسالة 255 حرفاً
+            'message' => mb_substr($this->updateMessage($record), 0, 255),
             'user_id' => Auth::user()->id,
             'user_name' => Auth::user()->name,
         ]);
+    }
+
+    /** رسالة الحدث: «تمت» وإلغاؤها وتغيير قرار الإدارة تُذكر صراحة، منفردة أو مع تعديل آخر. */
+    private function updateMessage(Record $record): string
+    {
+        $changes = array_values(array_diff(array_keys($record->getChanges()), ['updated_at']));
+        $only = fn (array $fields) => ! empty($changes) && empty(array_diff($changes, $fields));
+
+        $events = [];
+        if (in_array('done', $changes, true)) {
+            $events[] = $record->isDone() ? 'تحديد «تمت العملية»' : 'إلغاء «تمت العملية»';
+        }
+        if (in_array('management_status', $changes, true)) {
+            $old = Record::MANAGEMENT_STATUSES[$record->getOriginal('management_status') ?? ''] ?? 'لم يحدد';
+            $events[] = 'تغيير قرار الإدارة من «'.$old.'» إلى «'.$record->management_status_label.'»';
+        }
+
+        if ($only(['eligible', 'branch_notes'])) {
+            return 'تم تحديث استحقاق/ملاحظات الفرع لمريض';
+        }
+        if ($events && $only(['done', 'done_at', 'done_by', 'management_status', 'management_notes'])) {
+            return implode(' و', $events).' لمريض : '.$record->name;
+        }
+        if ($only(['management_status', 'management_notes'])) {
+            return 'تم تحديث موافقة الإدارة لمريض : '.$record->name;
+        }
+        $message = 'تم  تعديل بيانات مريض : '.$record->name;
+
+        return $events ? $message.' ('.implode('، ', $events).')' : $message;
     }
 
     /**

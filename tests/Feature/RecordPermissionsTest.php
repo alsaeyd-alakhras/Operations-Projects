@@ -33,15 +33,15 @@ class RecordPermissionsTest extends TestCase
         $this->assertRecordHas($archived, ['archived' => 1]);
     }
 
-    public function test_archive_response_contains_only_id_and_archived(): void
+    public function test_archive_response_carries_no_record_data(): void
     {
         foreach ([$this->makeUser(['records.view', 'records.archived']), $this->makeSuperAdmin()] as $user) {
             $record = $this->fullRecord();
 
             $this->ajaxAs($user)->post(route('records.archivedRow'), ['id' => $record->id, 'type' => 'archived'])
-                ->assertOk()->assertExactJson(['id' => $record->id, 'archived' => 1]);
+                ->assertOk()->assertExactJson(['id' => $record->id, 'archived' => 1] + $this->summary($record, 'archived', 'done'));
             $this->ajaxAs($user)->post(route('records.archivedRow'), ['id' => $record->id, 'type' => 'restore'])
-                ->assertOk()->assertExactJson(['id' => $record->id, 'archived' => 0]);
+                ->assertOk()->assertExactJson(['id' => $record->id, 'archived' => 0] + $this->summary($record, 'done', 'archived'));
         }
     }
 
@@ -82,7 +82,7 @@ class RecordPermissionsTest extends TestCase
 
     public function test_table_hides_financial_values_without_the_financial_ability(): void
     {
-        $this->fullRecord();
+        $this->fullRecord(['done' => 0]);
         $profile = $this->restrictedProfile(['amount', ...self::FINANCIAL]);
 
         $users = [$this->makeUser(['records.view']), $this->makeUser(['records.view'], ['column_profile_id' => $profile->id])];
@@ -100,7 +100,7 @@ class RecordPermissionsTest extends TestCase
 
     public function test_table_shows_financial_values_with_the_financial_ability(): void
     {
-        $this->fullRecord();
+        $this->fullRecord(['done' => 0]);
 
         foreach ([$this->makeUser(['records.view', 'records.financial']), $this->makeSuperAdmin()] as $user) {
             $json = $this->ajaxAs($user)->get(route('records.index', ['draw' => 1]))->assertOk()->json();
@@ -134,8 +134,8 @@ class RecordPermissionsTest extends TestCase
 
     public function test_financial_columns_cannot_be_filtered_or_searched_without_the_ability(): void
     {
-        $this->fullRecord(['bed' => 80]);
-        $this->fullRecord(['bed' => 90]);
+        $this->fullRecord(['done' => 0, 'bed' => 80]);
+        $this->fullRecord(['done' => 0, 'bed' => 90]);
         $user = $this->makeUser(['records.view']);
 
         $filtered = ['draw' => 1, 'filters' => json_encode(['bed' => ['values' => ['80']]])];
@@ -163,8 +163,8 @@ class RecordPermissionsTest extends TestCase
 
     public function test_financial_filter_still_works_with_the_ability(): void
     {
-        $this->fullRecord(['bed' => 80]);
-        $this->fullRecord(['bed' => 90]);
+        $this->fullRecord(['done' => 0, 'bed' => 80]);
+        $this->fullRecord(['done' => 0, 'bed' => 90]);
 
         foreach ([$this->makeUser(['records.view', 'records.financial']), $this->makeSuperAdmin()] as $user) {
             $this->ajaxAs($user)->get(route('records.index', ['draw' => 1, 'filters' => json_encode(['bed' => ['values' => ['80']]])]))
@@ -174,14 +174,16 @@ class RecordPermissionsTest extends TestCase
 
     public function test_excel_export_hides_financial_values_without_the_ability(): void
     {
-        $this->fullRecord();
+        $this->fullRecord(['done' => 0]);
         $user = $this->makeUser(self::REPORT_ABILITIES);
         $clientData = json_encode([['name' => 'من المتصفح', 'bed' => 80, 'private' => 50, 'doctor_share' => 400, 'anesthesiologists_share' => 120]]);
 
+        // الصفوف من السيرفر فقط: ما يرسله المتصفح في data يُتجاهل
         foreach ([['filters' => '{}'], ['data' => $clientData]] as $payload) {
             $export = $this->excelExport($user, $payload);
 
             $this->assertNotContains('المبيت', $export->headings());
+            $this->assertSame(['مريض قديم'], $this->exportedItems($export)->pluck('name')->all());
             foreach ($this->exportedItems($export) as $item) {
                 foreach (self::FINANCIAL as $key) {
                     $this->assertNull($item[$key] ?? null, $key);
@@ -192,7 +194,7 @@ class RecordPermissionsTest extends TestCase
 
     public function test_excel_export_keeps_financial_values_with_the_ability(): void
     {
-        $this->fullRecord();
+        $this->fullRecord(['done' => 0]);
         $export = $this->excelExport($this->makeUser([...self::REPORT_ABILITIES, 'records.financial']), ['filters' => '{}']);
 
         $this->assertContains('المبيت', $export->headings());
@@ -201,7 +203,7 @@ class RecordPermissionsTest extends TestCase
 
     public function test_pdf_print_hides_financial_values_without_the_ability(): void
     {
-        $this->fullRecord();
+        $this->fullRecord(['done' => 0]);
         $user = $this->makeUser(self::REPORT_ABILITIES);
         $this->fakePdf($printed);
         $clientData = json_encode([['name' => 'من المتصفح', 'amount' => 1, 'bed' => 80, 'private' => 50, 'doctor_share' => 400, 'anesthesiologists_share' => 120]]);
@@ -209,6 +211,7 @@ class RecordPermissionsTest extends TestCase
         foreach ([['filters' => '{}'], ['data' => $clientData]] as $payload) {
             $this->actingAs($user)->post(route('records.print'), $payload + ['report' => 'basic'])->assertOk();
 
+            $this->assertSame(['مريض قديم'], $printed['records']->pluck('name')->all());
             foreach (self::FINANCIAL as $key) {
                 $this->assertNull($printed['records']->first()[$key], $key);
                 $this->assertEquals(0, $printed['recordsTotalArray'][$key], $key);
@@ -228,7 +231,7 @@ class RecordPermissionsTest extends TestCase
 
     public function test_financial_report_works_with_the_ability(): void
     {
-        $this->fullRecord();
+        $this->fullRecord(['done' => 0]);
         $this->fakePdf($printed);
 
         foreach ([$this->makeUser([...self::REPORT_ABILITIES, 'records.financial']), $this->makeSuperAdmin()] as $user) {
@@ -256,7 +259,7 @@ class RecordPermissionsTest extends TestCase
     {
         $user = $this->makeUser(['records.view', 'records.create']);
 
-        $this->ajaxAs($user)->post(route('records.store'), $this->requiredPayload(['name' => 'بتاريخ اليوم', 'date' => '2001-01-01']))->assertOk();
+        $this->ajaxAs($user)->post(route('records.store'), $this->strictPayload(['name' => 'بتاريخ اليوم', 'date' => '2001-01-01']))->assertOk();
 
         $this->assertSame(now()->format('Y-m-d'), Record::where('name', 'بتاريخ اليوم')->firstOrFail()->date);
     }
@@ -265,11 +268,11 @@ class RecordPermissionsTest extends TestCase
     {
         $user = $this->makeUser(self::EDIT_ABILITIES);
 
-        $this->ajaxAs($user)->post(route('records.store'), $this->requiredPayload(['name' => 'بتاريخ محدد', 'date' => '2001-01-01']))->assertOk();
+        $this->ajaxAs($user)->post(route('records.store'), $this->strictPayload(['name' => 'بتاريخ محدد', 'date' => '2001-01-01']))->assertOk();
         $record = Record::where('name', 'بتاريخ محدد')->firstOrFail();
         $this->assertSame('2001-01-01', $record->date);
 
-        $this->updateRecord($user, $record, $this->requiredPayload(['date' => '2002-02-02']))->assertOk();
+        $this->updateRecord($user, $record, $this->strictPayload(['date' => '2002-02-02', 'branch_id' => $record->branch_id]))->assertOk();
         $this->assertRecordHas($record, ['date' => '2002-02-02']);
     }
 
@@ -298,6 +301,12 @@ class RecordPermissionsTest extends TestCase
     }
 
     // ===== أدوات =====
+
+    /** رد الانتقال المتوقع (RecordWorkflow::saveSummary). */
+    private function summary(Record $record, string $stage, string $previous): array
+    {
+        return ['record_id' => $record->id, 'stage' => $stage, 'stage_label' => Record::STAGES[$stage], 'stage_url' => route(Record::STAGE_ROUTES[$stage]), 'previous_stage' => $previous, 'moved' => true];
+    }
 
     private function fakePdf(?array &$printed): void
     {

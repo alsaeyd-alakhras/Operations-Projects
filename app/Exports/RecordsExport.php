@@ -58,7 +58,13 @@ class RecordsExport implements FromArray, WithHeadings, WithColumnWidths, WithCo
             'branch_name'      => ['الفرع', 18, 'text'],
             'branch_notes'     => ['ملاحظات الفرع', 32, 'wrap'],
             'management'       => ['حالة موافقة الإدارة', 20, 'center'],
+            'nomination_source' => ['جهة الترشيح', 18, 'center'],
         ];
+
+        // عمود «الإقرار» لمن يحق له رؤيته فقط (قيمته فارغة لغيره)
+        if ($this->data->contains(fn ($item) => ($item['consent'] ?? null) !== null)) {
+            $cols['consent'] = ['الإقرار', 12, 'center'];
+        }
 
         if ($this->includeFinancial) {
             $cols += [
@@ -244,6 +250,8 @@ class RecordsExport implements FromArray, WithHeadings, WithColumnWidths, WithCo
                 return $this->yesNo($get('eligible'));
             case 'management':
                 return $item['management_status_label'] ?? '';
+            case 'nomination_source':
+                return $item['nomination_source_label'] ?? '';
             case 'date':
                 $d = $get('date');
                 if (!$d) {

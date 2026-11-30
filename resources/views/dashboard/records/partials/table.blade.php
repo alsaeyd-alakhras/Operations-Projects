@@ -18,6 +18,7 @@
 <th>@include('dashboard.records._th-filter', ['col' => 'branch_name', 'label' => 'الفرع', 'type' => 'list'])</th>
 <th>@include('dashboard.records._th-filter', ['col' => 'branch_notes', 'label' => 'ملاحظات الفرع', 'type' => 'list'])</th>
 <th>@include('dashboard.records._th-filter', ['col' => 'management_status', 'label' => 'موافقة الإدارة', 'type' => 'enum', 'options' => \App\Models\Record::MANAGEMENT_STATUSES])</th>
+<th>@include('dashboard.records._th-filter', ['col' => 'nomination_source', 'label' => 'جهة الترشيح', 'type' => 'enum', 'options' => \App\Models\Record::NOMINATION_SOURCES])</th>
 @include('dashboard.records.partials.consent-th')
 <th>@include('dashboard.records._th-filter', ['col' => 'amount', 'label' => 'التكلفة', 'type' => 'list'])</th>
 <th>@include('dashboard.records._th-filter', ['col' => 'doctor_share', 'label' => 'حصة الطبيب', 'type' => 'list'])</th>
@@ -43,6 +44,7 @@
 <td></td>
 <td></td>
 <td class='sticky text-right'>المجموع</td>
+<td></td>
 <td></td>
 <td></td>
 <td></td>

@@ -29,7 +29,8 @@ class RecordRules
     public static function forNew(): array
     {
         $text = ['required', 'string', 'max:255'];
-        $money = ['nullable', 'numeric', 'min:0'];
+        // الحدود العليا تطابق أنواع الأعمدة في القاعدة (int و bigint)
+        $money = ['nullable', 'numeric', 'min:0', 'max:2147483647'];
 
         return [
             'date' => ['required', 'date'],
@@ -40,7 +41,7 @@ class RecordRules
             'phone_number2' => ['nullable', 'regex:'.self::PHONE_PATTERN],
             'operation' => $text,
             'doctor' => $text,
-            'amount' => ['required', 'numeric', 'min:0'],
+            'amount' => ['required', 'numeric', 'min:0', 'max:999999999999'],
             'branch_id' => ['required', 'integer', 'exists:branches,id'],
             'address' => $text,
             'displacement_address' => $text,
@@ -48,7 +49,7 @@ class RecordRules
             'income_status' => ['required', Rule::in(array_keys(Record::INCOME_STATUSES))],
             'family_burden' => ['required', Rule::in(array_keys(Record::FAMILY_BURDENS))],
             'nomination_source' => ['required', Rule::in(array_keys(Record::NOMINATION_SOURCES))],
-            'financier_number' => ['nullable', 'required_if:nomination_source,'.Record::SOURCE_INSTITUTION, 'integer', 'min:0'],
+            'financier_number' => ['nullable', 'required_if:nomination_source,'.Record::SOURCE_INSTITUTION, 'integer', 'min:0', 'max:999999999999'],
             'anesthesia' => ['nullable', 'string', 'max:255'],
             'doctor_share' => $money,
             'anesthesiologists_share' => $money,
@@ -132,6 +133,10 @@ class RecordRules
             'date' => 'حقل «:attribute» ليس تاريخاً صحيحاً',
             'in' => 'قيمة «:attribute» غير معروفة',
             'exists' => 'قيمة «:attribute» غير موجودة',
+            'string' => 'حقل «:attribute» يجب أن يكون نصاً',
+            'boolean' => 'قيمة «:attribute» غير معروفة',
+            'min' => 'قيمة «:attribute» أقل من المسموح',
+            'max' => 'قيمة «:attribute» أكبر أو أطول من المسموح',
         ];
     }
 }

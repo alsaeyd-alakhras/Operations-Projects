@@ -812,3 +812,133 @@ select.rec-mgmt-select option { background: var(--rec-surface); color: var(--rec
 /* ملاحظات الفرع في الجدول: عرض ثابت مقتطع، والنص الكامل في نافذة عند المرور */
 .records-page .rec-note-cell { display: block; width: 190px; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
 .rec-note-tip { position: fixed; z-index: 3000; max-width: 360px; padding: 9px 12px; border-radius: 8px; background: #1f2937; color: #fff; font-size: 13px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; box-shadow: 0 8px 24px rgba(0, 0, 0, .25); pointer-events: none; }
+
+/* ==========================================================================
+   صفحات المسار: التبويبات، زر «تمت»، قرار الإدارة المعطل، إشعار الانتقال، النوافذ
+   ========================================================================== */
+.records-page .rec-tabs {
+    flex: none;
+    display: flex;
+    gap: 4px;
+    padding: 8px 14px 0;
+    overflow-x: auto;                        /* الشاشات الضيقة: تمرير أفقي بدل التفاف */
+    scrollbar-width: thin;
+    background: var(--rec-surface-2);
+}
+.records-page .rec-tab {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 14px;
+    border-bottom: 3px solid transparent;
+    border-radius: 10px 10px 0 0;
+    color: var(--rec-muted);
+    font-size: 14px;
+    font-weight: 700;
+    white-space: nowrap;
+    text-decoration: none;
+}
+.records-page .rec-tab:hover { background: var(--rec-brand-tint); color: var(--rec-text); text-decoration: none; }
+.records-page .rec-tab:focus-visible { outline: 2px solid var(--rec-brand); outline-offset: -2px; }
+.records-page .rec-tab.is-active { background: var(--rec-surface); border-bottom-color: var(--rec-brand); color: var(--rec-brand-strong); }
+.records-page .rec-tab__count {
+    min-width: 24px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: var(--rec-no-bg);
+    font-size: 12px;
+    line-height: 1.7;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+.records-page .rec-tab.is-active .rec-tab__count { background: var(--rec-brand); color: #fff; }
+@media (max-width: 575px) {
+    .records-page .rec-tabs { padding-inline: 6px; }
+    .records-page .rec-tab { gap: 6px; padding: 8px 10px; font-size: 13px; }
+}
+
+/* ---------- زر «تمت» ---------- */
+.records-page .rec-done {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1.5px solid var(--rec-ok);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--rec-ok);
+    font-size: 16px;
+    line-height: 1;
+    vertical-align: middle;
+}
+.records-page button.rec-done { cursor: pointer; transition: background-color .15s var(--rec-ease), color .15s var(--rec-ease); }
+.records-page button.rec-done:hover { background: var(--rec-ok-bg); }
+.records-page button.rec-done:focus-visible { outline: 2px solid var(--rec-brand); outline-offset: 2px; }
+.records-page .rec-done.is-done { background: var(--rec-ok); color: #fff; }
+html.rec-dark .records-page .rec-done.is-done { color: #10261d; }
+.records-page button.rec-done.is-done:hover { background: var(--rec-ok); filter: brightness(1.12); }
+.records-page .rec-done.is-blocked,
+.records-page button.rec-done.is-blocked:hover { border-style: dashed; border-color: var(--rec-muted); background: transparent; color: var(--rec-muted); opacity: .55; cursor: not-allowed; }
+.records-page .rec-done.is-blocked.is-done,
+.records-page button.rec-done.is-blocked.is-done:hover { border-style: solid; background: var(--rec-muted); color: var(--rec-surface); filter: none; }
+.records-page .rec-done.is-static { width: 20px; height: 20px; border-radius: 5px; font-size: 13px; }
+.records-page .rec-done.is-static:not(.is-done) { border-color: var(--rec-line); }
+
+/* ---------- قرار الإدارة المعطل ---------- */
+.rec-mgmt-blocked { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.rec-mgmt-blocked select.rec-mgmt-select:disabled { cursor: not-allowed; opacity: .6; }
+.rec-mgmt-reason { max-width: 170px; color: var(--rec-muted); font-size: 11.5px; line-height: 1.35; white-space: normal; }
+
+/* أزرار صفحة «تم الرفض» تزيد زر سبب الرفض */
+.records-page[data-stage="rejected"] { --rec-actions-w: 142px; }
+
+/* ---------- إشعار «انتقلت إلى» ---------- */
+.rec-toasts { max-width: calc(100vw - 36px); }
+.rec-move { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; background: #1f2937; }
+html.rec-dark .rec-move { background: #343b45; }
+.rec-move__action {
+    padding: 2px 10px;
+    border: 1px solid rgba(255, 255, 255, .4);
+    border-radius: 7px;
+    background: transparent;
+    color: #fff;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.rec-move__action:hover { background: rgba(255, 255, 255, .16); color: #fff; text-decoration: none; }
+.rec-move__close { display: inline-flex; margin-inline-start: auto; padding: 2px; border: 0; background: transparent; color: #cbd5e1; cursor: pointer; }
+.rec-move__close:hover { color: #fff; }
+.rec-move__action:focus-visible, .rec-move__close:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+
+/* ---------- نوافذ «تمت» وسبب الرفض ---------- */
+.rec-dialog .modal-content { overflow: hidden; background: var(--rec-surface); color: var(--rec-text); text-align: start; }
+.rec-dialog form { margin: 0; }
+.rec-dialog__body { padding: 18px 24px; }
+.rec-dialog__text { margin-bottom: 12px; }
+.rec-dialog__text:empty { display: none; }
+.rec-dialog__facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin-bottom: 12px; }
+.rec-dialog__facts dt { color: var(--rec-muted); font-size: 13px; font-weight: 600; }
+.rec-dialog__facts dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.rec-dialog__body > label { display: block; margin-bottom: 5px; color: var(--rec-muted); font-size: 13px; font-weight: 600; }
+.rec-dialog__required { color: var(--rec-brand); }
+.rec-dialog__input {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--rec-line);
+    border-radius: 8px;
+    background: var(--rec-surface-2);
+    color: var(--rec-text);
+    font-size: 14px;
+    resize: vertical;
+}
+.rec-dialog__input:focus { border-color: var(--rec-brand); box-shadow: 0 0 0 3px var(--rec-ring); outline: 0; }
+.rec-dialog__input[aria-invalid="true"] { border-color: #c0262d; }
+.rec-dialog__error { margin: 6px 0 0; color: #c0262d; font-size: 13px; font-weight: 600; }
+html.rec-dark .rec-dialog__error { color: #ff8a8f; }
+.rec-dialog__reason { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--rec-surface-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rec-dialog .rec-form__foot { justify-content: flex-end; }
+.rec-dialog .rec-form__foot .rec-btn:disabled { opacity: .6; cursor: progress; }
