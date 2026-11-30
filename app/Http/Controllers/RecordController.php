@@ -129,6 +129,7 @@ class RecordController extends Controller
         $this->authorize('delete', Record::class);
         $this->denyBranchUser($request);
         $record = Record::findOrFail($id);
+        $this->authorizeArchive((int) $record->archived);
         $record->delete();
         if($request->ajax()) {
             return response()->json(['message' => 'تم حذف المريض بنجاح']);
@@ -152,7 +153,7 @@ class RecordController extends Controller
         $recordsCollection = $this->pageRows($request);
         $records = $recordsCollection->all();
         $financiers_numbers = $recordsCollection->pluck('financier_number')->unique()->toArray();
-        $financiers = Financier::whereIn('financier_number', $financiers_numbers)->pluck('name')->toArray();
+        $financiers = $this->columnAllowed('financier') ? Financier::whereIn('financier_number', $financiers_numbers)->pluck('name')->toArray() : [];
         Logs::create([
             'type' => 'print',
             'message' => 'تم طباعة تقرير : ' . $request->report,
@@ -397,10 +398,16 @@ class RecordController extends Controller
         ];
     }
 
-    /** القيم المميزة لعمود (بقيد الفرع)، أو لا شيء إن كان العمود محجوباً عن المستخدم. */
+    /** القيم المميزة لعمود (بقيد الفرع، ودون الأرشيف لمن لا يملك صلاحيته)، أو لا شيء إن كان العمود محجوباً. */
     private function suggestions(string $column): array
     {
-        return $this->columnAllowed($column) ? Record::query()->select($column)->distinct()->pluck($column)->toArray() : [];
+        if (! $this->columnAllowed($column)) {
+            return [];
+        }
+
+        return Record::query()
+            ->when(! auth()->user()->can('archive', Record::class), fn (Builder $query) => $query->where('records.archived', 0))
+            ->select($column)->distinct()->pluck($column)->toArray();
     }
 
     private function visibleStageCounts(): array

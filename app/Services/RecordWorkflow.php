@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\Record;
 use App\Models\User;
+use Closure;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -42,6 +44,22 @@ class RecordWorkflow
     public const REASON_NEW_CANNOT_BE_DONE = 'لا تُضاف الحالة الجديدة بعلامة «تمت»';
 
     public const REASON_UNKNOWN_VALUE = 'قيمة غير معروفة';
+
+    // ===== التزامن =====
+
+    /**
+     * يكتب على أحدث نسخة من السجل وصفها مقفل حتى نهاية الحفظ، فلا يتجاوز طلبان متزامنان القواعد
+     * (رفض الإدارة مع «تمت»، أو موافقتها مع تغيير الفرع). كل حفظ لحقول المسار يمر من هنا.
+     *
+     * @template T
+     *
+     * @param  Closure(Record): T  $write
+     * @return T
+     */
+    public static function withLock(Record $record, Closure $write): mixed
+    {
+        return DB::transaction(fn () => $write(Record::query()->lockForUpdate()->findOrFail($record->getKey())));
+    }
 
     // ===== حالة السجل =====
 

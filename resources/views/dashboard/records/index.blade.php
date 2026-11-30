@@ -48,11 +48,11 @@
         <link rel="stylesheet" href="{{asset('css/datatable/buttons.dataTables.css')}}">
 
 
-        <link id="stickyTableLight" rel="stylesheet" href="{{ asset('css/stickyTable.css') }}">
+        <link id="stickyTableLight" rel="stylesheet" href="{{ \App\Support\PublicAsset::url('css/stickyTable.css') }}">
         <link id="stickyTableDark" rel="stylesheet" href="{{ asset('css/stickyTableDark.css') }}" disabled>
-        <link rel="stylesheet" href="{{ asset('css/style.css') }}">
-        <link rel="stylesheet" href="{{ asset('css/datatableIndex.css') }}">
-        <link rel="stylesheet" href="{{ asset('css/records.css') }}">
+        <link rel="stylesheet" href="{{ \App\Support\PublicAsset::url('css/style.css') }}">
+        <link rel="stylesheet" href="{{ \App\Support\PublicAsset::url('css/datatableIndex.css') }}">
+        <link rel="stylesheet" href="{{ \App\Support\PublicAsset::url('css/records.css') }}">
     @endpush
     <x-slot:extra_nav>
         @include('dashboard.records.partials.toolbar')
@@ -73,11 +73,11 @@
         <!-- DataTables JS -->
         <script src="{{asset('js/datatable/jquery.dataTables.min.js')}}"></script>
         <script src="{{asset('js/datatable/dataTables.js')}}"></script>
-        <script src="{{ asset('js/records-table.js') }}"></script>
-        <script src="{{ asset('js/records/core.js') }}"></script>
+        <script src="{{ \App\Support\PublicAsset::url('js/records-table.js') }}"></script>
+        <script src="{{ \App\Support\PublicAsset::url('js/records/core.js') }}"></script>
         <script>RecordsPage.config = @json($pageConfig);</script>
-        <script src="{{ asset('js/records/table.js') }}"></script>
-        <script src="{{ asset('js/records/stages.js') }}"></script>
+        <script src="{{ \App\Support\PublicAsset::url('js/records/table.js') }}"></script>
+        <script src="{{ \App\Support\PublicAsset::url('js/records/stages.js') }}"></script>
     @endpush
     {{-- سكربتات الميزات: تُحمّل قبل جاهزية الصفحة، فيمكنها تسجيل أعمدة ومستمعين --}}
     @include('dashboard.records.partials.form-assets')

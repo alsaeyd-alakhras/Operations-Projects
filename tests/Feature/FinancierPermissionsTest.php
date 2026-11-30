@@ -67,7 +67,10 @@ class FinancierPermissionsTest extends TestCase
 
         Excel::fake();
 
-        foreach ([$this->makeUser([$ability]), $this->makeSuperAdmin()] as $index => $user) {
+        // تقرير حالات ممول واحد يحتاج معه عرض السجلات
+        $abilities = $action === 'printSingle' ? [$ability, 'records.view'] : [$ability];
+
+        foreach ([$this->makeUser($abilities), $this->makeSuperAdmin()] as $index => $user) {
             $financier = $this->financier($index);
             $this->makeRecord(['financier_number' => (string) (987001 + $index)]);
             $this->perform($action, $user, $financier, $index)->assertStatus($status);

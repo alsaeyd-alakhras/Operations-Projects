@@ -1,8 +1,8 @@
 <x-front-layout classC="shadow p-3 mb-5 bg-white rounded ">
     @push('styles')
-        <link rel="stylesheet" href="{{ asset('css/records.css') }}">
-        <link rel="stylesheet" href="{{ asset('css/admin-pages.css') }}">
-        <link rel="stylesheet" href="{{ asset('css/doctors.css') }}">
+        <link rel="stylesheet" href="{{ \App\Support\PublicAsset::url('css/records.css') }}">
+        <link rel="stylesheet" href="{{ \App\Support\PublicAsset::url('css/admin-pages.css') }}">
+        <link rel="stylesheet" href="{{ \App\Support\PublicAsset::url('css/doctors.css') }}">
         <script>
             try { document.documentElement.classList.toggle('rec-dark', localStorage.getItem('mode') === 'dark'); } catch (e) {}
         </script>
@@ -146,6 +146,6 @@
     @endif
 
     @push('scripts')
-        <script src="{{ asset('js/doctors/index.js') }}"></script>
+        <script src="{{ \App\Support\PublicAsset::url('js/doctors/index.js') }}"></script>
     @endpush
 </x-front-layout>

@@ -12,12 +12,12 @@
         <link rel="stylesheet" href="{{asset('css/datatable/dataTables.dataTables.css')}}">
         <link rel="stylesheet" href="{{asset('css/datatable/buttons.dataTables.css')}}">
 
-        <link id="stickyTableLight" rel="stylesheet" href="{{ asset('css/stickyTable.css') }}">
+        <link id="stickyTableLight" rel="stylesheet" href="{{ \App\Support\PublicAsset::url('css/stickyTable.css') }}">
         <link id="stickyTableDark" rel="stylesheet" href="{{ asset('css/stickyTableDark.css') }}" disabled>
-        <link rel="stylesheet" href="{{ asset('css/style.css') }}">
-        <link rel="stylesheet" href="{{ asset('css/datatableIndex.css') }}">
-        <link rel="stylesheet" href="{{ asset('css/records.css') }}">
-        <link rel="stylesheet" href="{{ asset('css/kuwaiti.css') }}">
+        <link rel="stylesheet" href="{{ \App\Support\PublicAsset::url('css/style.css') }}">
+        <link rel="stylesheet" href="{{ \App\Support\PublicAsset::url('css/datatableIndex.css') }}">
+        <link rel="stylesheet" href="{{ \App\Support\PublicAsset::url('css/records.css') }}">
+        <link rel="stylesheet" href="{{ \App\Support\PublicAsset::url('css/kuwaiti.css') }}">
     @endpush
     <x-slot:extra_nav>
         @can('create','App\\Models\KuwaitiCase')
@@ -185,7 +185,7 @@
         <!-- DataTables JS -->
         <script src="{{asset('js/datatable/jquery.dataTables.min.js')}}"></script>
         <script src="{{asset('js/datatable/dataTables.js')}}"></script>
-        <script src="{{ asset('js/records-table.js') }}"></script>
+        <script src="{{ \App\Support\PublicAsset::url('js/records-table.js') }}"></script>
 
         <script type="text/javascript">
             $(document).ready(function() {

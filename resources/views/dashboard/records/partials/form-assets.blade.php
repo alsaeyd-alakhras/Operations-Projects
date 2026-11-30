@@ -27,9 +27,9 @@
     ];
 @endphp
 @push('styles')
-    <link rel="stylesheet" href="{{ asset('css/records-form.css') }}">
+    <link rel="stylesheet" href="{{ \App\Support\PublicAsset::url('css/records-form.css') }}">
 @endpush
 @push('scripts')
     <script>RecordsPage.config.form = @json($formConfig);</script>
-    <script src="{{ asset('js/records/form.js') }}"></script>
+    <script src="{{ \App\Support\PublicAsset::url('js/records/form.js') }}"></script>
 @endpush

@@ -51,7 +51,7 @@ jQuery(function ($) {
         { data: 'edit', name: 'actions', orderable: false, searchable: false, className: 'rec-actions', render: function (id, type) {
             if (type !== 'display') return '';
             var html = '';
-            if (can.print) html += action('fin-print', 'fe-printer', 'طباعة تقرير الممول', id);
+            if (can.printCases) html += action('fin-print', 'fe-printer', 'طباعة تقرير الممول', id);
             if (can.update) {
                 html += '<a class="btn btn-sm p-1 btn-icon text-primary edit_row" href="' + urls.edit.replace(':id', id) + '" title="تعديل" aria-label="تعديل"><i class="fe fe-edit"></i></a>';
                 html += action('archived_row', config.archived ? 'fe-chevrons-up' : 'fe-archive', config.archived ? 'استعادة' : 'أرشفة', id);

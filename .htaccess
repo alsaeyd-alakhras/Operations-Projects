@@ -17,6 +17,13 @@
 
     RewriteEngine On
 
+    # ملفات المشروع الداخلية لا تُفتح بالرابط أبداً: ‎.env والملفات المخفية، الكود والإعدادات،
+    # المرفوعات والنسخ الاحتياطية داخل storage. الأصول العامة تبقى تحت public/
+    RewriteRule (^|/)\.(?!well-known/) - [F,L]
+    RewriteRule ^(app|bootstrap|config|data|database|docs|node_modules|resources|routes|storage|tests|vendor)(/|$) - [F,L,NC]
+    RewriteRule ^(artisan|composer\.(json|lock)|package(-lock)?\.json|phpunit\.xml|vite\.config\.js)$ - [F,L,NC]
+    RewriteRule ^[^/]+\.(md|sql|log|zip|bak)$ - [F,L,NC]
+
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]

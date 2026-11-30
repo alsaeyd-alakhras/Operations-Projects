@@ -1,7 +1,7 @@
 <x-front-layout classC="shadow p-3 mb-5 bg-white rounded ">
     @push('styles')
-        <link rel="stylesheet" href="{{ asset('css/records.css') }}">
-        <link rel="stylesheet" href="{{ asset('css/admin-pages.css') }}">
+        <link rel="stylesheet" href="{{ \App\Support\PublicAsset::url('css/records.css') }}">
+        <link rel="stylesheet" href="{{ \App\Support\PublicAsset::url('css/admin-pages.css') }}">
         <script>
             try { document.documentElement.classList.toggle('rec-dark', localStorage.getItem('mode') === 'dark'); } catch (e) {}
         </script>

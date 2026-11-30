@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\RecordColumnAccess;
 use App\Models\Record;
 use App\Services\RecordWorkflow;
+use Closure;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -24,6 +25,7 @@ class RecordStageController extends Controller
     public function management(Request $request, Record $record)
     {
         $this->authorize('management', Record::class);
+        $this->authorizeArchive((int) $record->archived);
         if ($request->input('management_status') === '') {
             $request->merge(['management_status' => null]);
         }
@@ -32,8 +34,7 @@ class RecordStageController extends Controller
             'management_status' => ['nullable', Rule::in(array_keys(Record::MANAGEMENT_STATUSES))],
             'management_notes' => ['nullable', 'string', 'max:2000'],
         ]);
-        $previousStage = $record->stage;
-        $this->workflow->apply($record, $data, $request->user())->save();
+        [$record, $previousStage] = $this->write($record, fn (Record $locked) => $this->workflow->apply($locked, $data, $request->user())->save());
 
         return response()->json([
             'status' => $record->management_status,
@@ -46,8 +47,7 @@ class RecordStageController extends Controller
     public function markDone(Request $request, Record $record)
     {
         $this->authorizeDone($request);
-        $previousStage = $record->stage;
-        $this->workflow->markDone($record, $request->user());
+        [$record, $previousStage] = $this->write($record, fn (Record $locked) => $this->workflow->markDone($locked, $request->user()));
 
         return $this->doneResponse('تم تحديد «تمت العملية»', $record, $previousStage);
     }
@@ -56,8 +56,7 @@ class RecordStageController extends Controller
     public function unmarkDone(Request $request, Record $record)
     {
         $this->authorizeDone($request);
-        $previousStage = $record->stage;
-        $this->workflow->unmarkDone($record, $request->user());
+        [$record, $previousStage] = $this->write($record, fn (Record $locked) => $this->workflow->unmarkDone($locked, $request->user()));
 
         return $this->doneResponse('تم إلغاء «تمت العملية»', $record, $previousStage);
     }
@@ -80,6 +79,17 @@ class RecordStageController extends Controller
             // لا ترجع أي بيانات من السجل: رقمه وحالة أرشفته والصفحة التي انتقل إليها
             return response()->json($record->only(['id', 'archived']) + RecordWorkflow::saveSummary($record, $previousStage));
         }
+    }
+
+    /** حفظ على السجل وصفه مقفل. يرجع [السجل بعد الحفظ، صفحته قبله]. */
+    private function write(Record $record, Closure $save): array
+    {
+        return RecordWorkflow::withLock($record, function (Record $locked) use ($save) {
+            $previousStage = $locked->stage;
+            $save($locked);
+
+            return [$locked, $previousStage];
+        });
     }
 
     /** «تمت» وإلغاؤها: بصلاحيتها، لغير الفروع، ولمن عمود «تمت» مسموح في ملف أعمدته. */

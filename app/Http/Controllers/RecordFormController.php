@@ -94,13 +94,14 @@ class RecordFormController extends Controller
     public function edit(Request $request, Record $record)
     {
         $this->authorize('update', Record::class);
+        $this->authorizeArchive((int) $record->archived);
         $user = $request->user();
         $allowed = $user->allowedRecordColumns();
         if ($allowed !== null) {
-            // مستخدم مقيّد: لا يحصل إلا على الحقول المسموحة له + ما يلزم لنافذة التعديل (يستحق، ملاحظات الفرع)
+            // مستخدم مقيّد: لا يحصل إلا على الحقول المسموحة له، ومستخدم الفرع على رده (يستحق، ملاحظات الفرع)
             abort_unless($request->ajax(), 403);
             $map = ['eligible_label' => 'eligible', 'branch_name' => 'branch_id', 'management_status' => 'management_status'];
-            $keys = ['id', 'name', 'eligible', 'branch_notes', 'branch_id'];
+            $keys = $user->isBranchUser() ? ['id', 'name', 'eligible', 'branch_notes', 'branch_id'] : ['id', 'name'];
             foreach ($allowed as $column) {
                 $keys[] = $map[$column] ?? $column;
             }
@@ -124,6 +125,22 @@ class RecordFormController extends Controller
     public function update(Request $request, Record $record)
     {
         $this->authorize('update', Record::class);
+        [$record, $previousStage, $changed] = RecordWorkflow::withLock($record, fn (Record $locked) => $this->applyUpdate($request, $locked));
+
+        if (array_key_exists('doctor', $changed)) {
+            Doctor::findOrCreateByName($record->doctor, $request->user()->id);
+        }
+
+        if($request->ajax()) {
+            return response()->json(['message' => 'تم التحديث بنجاح'] + RecordWorkflow::saveSummary($record, $previousStage));
+        }
+        return redirect()->route('records.index')->with('success', 'تم تعديل بيانات المريض');
+    }
+
+    /** يطبق الطلب على السجل المقفل ويحفظه. يرجع [السجل، صفحته قبل الحفظ، الحقول التي تغيرت]. */
+    private function applyUpdate(Request $request, Record $record): array
+    {
+        $this->authorizeArchive((int) $record->archived);
         $previousStage = $record->stage;
         $changed = [];
 
@@ -146,14 +163,7 @@ class RecordFormController extends Controller
 
         $this->workflow->apply($record, $input + $this->managementFields($request), $request->user())->save();
 
-        if (array_key_exists('doctor', $changed)) {
-            Doctor::findOrCreateByName($record->doctor, $request->user()->id);
-        }
-
-        if($request->ajax()) {
-            return response()->json(['message' => 'تم التحديث بنجاح'] + RecordWorkflow::saveSummary($record, $previousStage));
-        }
-        return redirect()->route('records.index')->with('success', 'تم تعديل بيانات المريض');
+        return [$record, $previousStage, $changed];
     }
 
     /**

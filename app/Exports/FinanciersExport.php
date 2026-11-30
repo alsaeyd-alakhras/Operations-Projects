@@ -11,16 +11,13 @@ use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithTitle;
 use Maatwebsite\Excel\Events\AfterSheet;
-use PhpOffice\PhpSpreadsheet\Cell\Cell;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
-use PhpOffice\PhpSpreadsheet\Cell\DataType;
-use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 
 /** الممولون المطابقون للفلتر الحالي، وآخر سطر مجاميعهم. */
-class FinanciersExport extends DefaultValueBinder implements FromArray, WithColumnWidths, WithCustomValueBinder, WithEvents, WithHeadings, WithTitle
+class FinanciersExport extends TextSafeValueBinder implements FromArray, WithColumnWidths, WithCustomValueBinder, WithEvents, WithHeadings, WithTitle
 {
     /** @param  Collection<int, Financier>  $financiers  مع registered_cases و done_cases */
     public function __construct(protected Collection $financiers) {}
@@ -67,18 +64,6 @@ class FinanciersExport extends DefaultValueBinder implements FromArray, WithColu
         }
 
         return $rows;
-    }
-
-    /** نص يبدأ بـ= يبقى نصاً ولا يُنفذ كمعادلة. */
-    public function bindValue(Cell $cell, $value): bool
-    {
-        if (is_string($value) && str_starts_with($value, '=')) {
-            $cell->setValueExplicit($value, DataType::TYPE_STRING);
-
-            return true;
-        }
-
-        return parent::bindValue($cell, $value);
     }
 
     public function title(): string

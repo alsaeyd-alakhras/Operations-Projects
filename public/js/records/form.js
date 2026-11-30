@@ -123,12 +123,17 @@ jQuery(function ($) {
     function strict() { return state.mode === 'create' || !state.legacy || val('nomination_source') !== ''; }
     function institution() { return val('nomination_source') === settings.institution; }
 
-    // ما يُرسل: حقول النموذج الموجودة وغير المعطلة فقط، كي لا يمسح السيرفر ما لم يظهر للمستخدم
+    // قيمة الحقل كما تُقارن بما فُتحت به النافذة («تمت» بحالة التأشير لا بقيمة المربع)
+    function snapshot(key) { return key === 'done' ? yesNo(field(key).is(':checked')) : val(key); }
+
+    // ما يُرسل: حقول النموذج الموجودة وغير المعطلة فقط، كي لا يمسح السيرفر ما لم يظهر للمستخدم.
+    // وفي التعديل ما غيّره المستخدم فقط: حفظ نافذة فُتحت من قبل لا يُرجع قرار إدارة أو «تمت» غيّرهما غيره.
     function formData() {
         var data = {};
         $.each(record, function (key) {
             var input = field(key);
             if (!input.length || input.is(':disabled') || isKept(key)) return;
+            if (state.mode === 'edit' && snapshot(key) === state.original[key]) return;
             data[key] = key === 'done' ? (input.is(':checked') ? 1 : 0) : input.val();
         });
         return data;
@@ -417,17 +422,50 @@ jQuery(function ($) {
 
     // --- لوحة المفاتيح مع select2 ---
     var $openSelect = null;
+    var DROPDOWN_ROOM = 270;
+    var pointerDown = false;
 
-    $form.on('select2:opening', 'select', function () {
+    document.addEventListener('mousedown', function () { pointerDown = true; }, true);
+    document.addEventListener('mouseup', function () { pointerDown = false; }, true);
+
+    // تحريك محتوى النافذة والزر مضغوط يضع غير ما ضُغط تحت المؤشر، فيؤجَّل إلى ما بعد رفعه
+    function afterPointer(action) {
+        if (!pointerDown) {
+            action();
+            return;
+        }
+        document.addEventListener('mouseup', function () { setTimeout(action, 0); }, { capture: true, once: true });
+    }
+    // ما ينقص تحت الحقل حتى تظهر القائمة داخل النافذة، دون أن يختفي الحقل من أعلاها
+    function missingRoom($select) {
+        var body = $form.find('.rec-form__body')[0];
+        var box = $select.next('.select2')[0];
+        if (!body || !box) return 0;
+        var outer = body.getBoundingClientRect();
+        var inner = box.getBoundingClientRect();
+        return Math.max(0, Math.min(DROPDOWN_ROOM - (outer.bottom - inner.bottom), inner.top - outer.top - 40));
+    }
+
+    $form.on('select2:opening', 'select', function (event) {
+        var $select = $(this);
+        var missing = missingRoom($select);
+        if (missing < 1) return;
+        // لو رُفع الحقل الآن صارت القائمة تحت المؤشر، فيختار رفع الزر أحد خياراتها ويغلقها
+        if (pointerDown) {
+            event.preventDefault();
+            afterPointer(function () { $select.select2('open'); });
+            return;
+        }
         // select2 يثبّت التمرير أثناء الفتح، فنرفع الحقل ونترك مساحة للقائمة قبله
-        var $body = $form.find('.rec-form__body').css('padding-bottom', 280);
-        var $group = group($(this));
-        if ($group.length) $body.scrollTop($body.scrollTop() + $group.offset().top - $body.offset().top - 40);
+        var $body = $form.find('.rec-form__body').css('padding-bottom', DROPDOWN_ROOM);
+        $body.scrollTop($body.scrollTop() + Math.ceil(missing));
     });
     $form.on('select2:open', 'select', function () { $openSelect = $(this); });
     $form.on('select2:close', 'select', function () {
         $openSelect = null;
-        $form.find('.rec-form__body').css('padding-bottom', '');
+        afterPointer(function () {
+            if (!$openSelect) $form.find('.rec-form__body').css('padding-bottom', '');
+        });
     });
     // الكتابة على القائمة المغلقة تفتحها وتبدأ البحث
     $form.on('keydown', '.select2-selection', function (event) {
@@ -785,7 +823,7 @@ jQuery(function ($) {
         closeAddPanel();
         $('#duplicateHint').hide().empty();
         fill(response);
-        $.each(record, function (key) { state.original[key] = val(key); });
+        $.each(record, function (key) { state.original[key] = snapshot(key); });
 
         var editing = mode === 'edit';
         $('#addRecord').remove();

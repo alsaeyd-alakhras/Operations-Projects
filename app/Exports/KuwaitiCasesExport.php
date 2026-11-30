@@ -6,6 +6,7 @@ use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithColumnFormatting;
 use Maatwebsite\Excel\Concerns\WithColumnWidths;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithTitle;
@@ -16,7 +17,7 @@ use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 
-class KuwaitiCasesExport implements FromArray, WithHeadings, WithColumnWidths, WithColumnFormatting, WithEvents, WithTitle
+class KuwaitiCasesExport extends TextSafeValueBinder implements FromArray, WithHeadings, WithColumnWidths, WithColumnFormatting, WithCustomValueBinder, WithEvents, WithTitle
 {
     private const MONEY_FORMAT = '#,##0.00';
 

@@ -7,6 +7,7 @@ use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithColumnFormatting;
 use Maatwebsite\Excel\Concerns\WithColumnWidths;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithTitle;
@@ -18,7 +19,7 @@ use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 
-class RecordsExport implements FromArray, WithHeadings, WithColumnWidths, WithColumnFormatting, WithEvents, WithTitle
+class RecordsExport extends TextSafeValueBinder implements FromArray, WithHeadings, WithColumnWidths, WithColumnFormatting, WithCustomValueBinder, WithEvents, WithTitle
 {
     private const MONEY_FORMAT = '#,##0.00';
 
@@ -213,7 +214,7 @@ class RecordsExport implements FromArray, WithHeadings, WithColumnWidths, WithCo
                             continue;
                         }
                         $letter = Coordinate::stringFromColumnIndex($i + 1);
-                        $sheet->setCellValue("{$letter}{$t}", "=SUM({$letter}2:{$letter}{$lastDataRow})");
+                        $sheet->setCellValueExplicit("{$letter}{$t}", "=SUM({$letter}2:{$letter}{$lastDataRow})", DataType::TYPE_FORMULA);
                         $sheet->getStyle("{$letter}{$t}")->getNumberFormat()->setFormatCode(self::MONEY_FORMAT);
                     }
                     $sheet->getStyle("A{$t}:{$lastCol}{$t}")->applyFromArray([

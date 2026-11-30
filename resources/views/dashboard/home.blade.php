@@ -1,7 +1,7 @@
 <x-front-layout>
     @push('styles')
-        <link rel="stylesheet" href="{{ asset('css/records.css') }}">
-        <link rel="stylesheet" href="{{ asset('css/home.css') }}">
+        <link rel="stylesheet" href="{{ \App\Support\PublicAsset::url('css/records.css') }}">
+        <link rel="stylesheet" href="{{ \App\Support\PublicAsset::url('css/home.css') }}">
     @endpush
     <div class="home-page {{ $statistics ? 'home-page--stats' : '' }}">
         <div class="home-wrap">
@@ -178,7 +178,7 @@
         </script>
         @if ($statistics)
             <script>window.homeStatistics = @json($config);</script>
-            <script src="{{ asset('js/home-statistics.js') }}"></script>
+            <script src="{{ \App\Support\PublicAsset::url('js/home-statistics.js') }}"></script>
         @endif
     @endpush
 </x-front-layout>

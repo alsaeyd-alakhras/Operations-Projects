@@ -36,7 +36,7 @@ jQuery(function ($) {
 
     // قرار الإدارة: معطل بسبب المنع لمن يملك الصلاحية
     var management = RecordsTable.managementColumn({
-        canManage: can.management, url: urls.management, csrf: config.csrf, showServerError: true,
+        canManage: can.management, url: urls.management, csrf: config.csrf, showServerError: true, partial: true,
         blockReason: function (row) { return row.flags && !row.flags.can_decide ? row.flags.decision_block : null; },
         // في صفحتي «تم التنفيذ» والأرشيف السبب نفسه لكل الصفوف فيكفي التلميح
         blockCaption: function (row) { return row.flags.stage !== 'done' && row.flags.stage !== 'archived'; },

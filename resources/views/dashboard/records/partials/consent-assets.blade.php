@@ -17,10 +17,10 @@
 @endphp
 @if ($consentCanView || $consentCanUpload)
     @push('styles')
-        <link rel="stylesheet" href="{{ asset('css/records-consent.css') }}">
+        <link rel="stylesheet" href="{{ \App\Support\PublicAsset::url('css/records-consent.css') }}">
     @endpush
     @push('scripts')
         <script>RecordsPage.config.consent = @json($consentConfig);</script>
-        <script src="{{ asset('js/records/consent.js') }}"></script>
+        <script src="{{ \App\Support\PublicAsset::url('js/records/consent.js') }}"></script>
     @endpush
 @endif

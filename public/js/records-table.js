@@ -342,7 +342,8 @@
 
     // ===== عمود موافقة الإدارة =====
     // opts: { canManage: bool, url: '.../records/:id/management', csrf: '...', showServerError: bool }
-    // اختيارية: blockReason(row) سبب تعطيل القرار أو null؛ blockCaption(row) إظهار السبب تحت القائمة؛
+    // اختيارية: partial إرسال الحقل المغيَّر وحده (إن كان السيرفر لا يمسح غير المرسل)؛
+    // blockReason(row) سبب تعطيل القرار أو null؛ blockCaption(row) إظهار السبب تحت القائمة؛
     // confirmRejection(row) وعد يُحل بسبب الرفض (يُلغى برفضه)؛ onSaved(res, row) بعد كل حفظ ناجح.
     var MGMT = {
         '': { label: 'لم يحدد', cls: 'gray' },
@@ -371,15 +372,18 @@
             var $td = $el.closest('td'), row = RecordsTable.table.row($el.closest('tr'));
             return { $td: $td, data: row.data() };
         }
-        function save(c, status, notes, onFail) {
+        // changed: ما غيّره المستخدم الآن (management_status أو management_notes أو كلاهما).
+        // opts.partial: يُرسل هو فقط، فلا يُرجع صف قديم في الجدول ما غيّره غيره. وإلا يُرسل الحقلان.
+        function save(c, changed, onFail) {
             var d = c.data, id = rowId(d);
-            return $.ajax({ url: opts.url.replace(':id', id), method: 'POST', dataType: 'json', headers: { 'X-CSRF-TOKEN': opts.csrf }, data: { management_status: status, management_notes: notes } })
+            var sent = opts.partial ? changed : $.extend({ management_status: d.management_status || '', management_notes: decode(d.management_notes) }, changed);
+            return $.ajax({ url: opts.url.replace(':id', id), method: 'POST', dataType: 'json', headers: { 'X-CSRF-TOKEN': opts.csrf }, data: sent })
                 .done(function (res) {
                     res = res || {};
-                    d.management_status = (res.status !== undefined ? res.status : status) || null;
+                    d.management_status = (res.status !== undefined ? res.status : sent.management_status) || null;
                     d.management_status_label = res.status_label || MGMT[d.management_status || ''].label;
                     // بيانات الصف تبقى مرمّزة كما تصل من السيرفر
-                    d.management_notes = attr((res.notes !== undefined ? res.notes : notes) || '');
+                    d.management_notes = attr((res.notes !== undefined ? res.notes : sent.management_notes) || '');
                     c.$td.html(html(d));
                     RecordsTable.toast('تم حفظ موافقة الإدارة');
                     if (opts.onSaved) opts.onSaved(res, d);
@@ -400,11 +404,13 @@
                     var $s = $(this), c = ctx($s), prev = c.data.management_status || '', value = $s.val();
                     function revert() { $s.val(prev); }
                     function submit(notes) {
+                        var changed = { management_status: value };
+                        if (typeof notes === 'string') changed.management_notes = notes;
                         $s.prop('disabled', true);
-                        save(c, value, notes, revert).always(function () { $s.prop('disabled', false); });
+                        save(c, changed, revert).always(function () { $s.prop('disabled', false); });
                     }
                     if (value === 'rejected' && opts.confirmRejection) { opts.confirmRejection(c.data).then(submit, revert); return; }
-                    submit(decode(c.data.management_notes));
+                    submit();
                 })
                 .on('click.recmgmt', '.rec-mgmt-note', function (event) {
                     var $b = $(this), same = popCtx && popCtx.$btn[0] === this;
@@ -423,7 +429,7 @@
                 .on('click.recmgmt', '.rec-mgmt-save', function () {
                     if (!popCtx) return;
                     var c = popCtx, notes = $.trim($pop.find('textarea').val()), $btn = $(this).prop('disabled', true);
-                    save(c, c.data.management_status || '', notes).done(closePop).always(function () { $btn.prop('disabled', false); });
+                    save(c, { management_notes: notes }).done(closePop).always(function () { $btn.prop('disabled', false); });
                 })
                 .on('click.recmgmt', function (event) { if (!$(event.target).closest('.rec-mgmt-pop, .rec-mgmt-note').length) closePop(); })
                 .on('keydown.recmgmt', function (event) { if (event.key === 'Escape') closePop(); });

@@ -83,8 +83,9 @@ class RecordLookupController extends Controller
         $this->authorizeOrganisations($request);
         $names = $this->columnAllowed('financier');
 
+        // الفعّالة أولاً ثم المؤرشفة، وكلٌّ بترتيب الرقم
         $organisations = Financier::query()
-            ->orderByRaw('CAST(financier_number AS UNSIGNED), financier_number')
+            ->orderByRaw('COALESCE(archive, 0), CAST(financier_number AS UNSIGNED), financier_number')
             ->get(['financier_number', 'name', 'archive'])
             ->map(fn (Financier $financier) => [
                 'number' => (string) $financier->financier_number,

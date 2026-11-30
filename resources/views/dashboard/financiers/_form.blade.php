@@ -1,8 +1,8 @@
 {{-- $financier، $orphanNumbers، $linkedCount (حالات رقمه: إن وجدت لا يتغير الرقم) --}}
 @push('styles')
-    <link rel="stylesheet" href="{{ asset('css/records.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/admin-pages.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/financiers.css') }}">
+    <link rel="stylesheet" href="{{ \App\Support\PublicAsset::url('css/records.css') }}">
+    <link rel="stylesheet" href="{{ \App\Support\PublicAsset::url('css/admin-pages.css') }}">
+    <link rel="stylesheet" href="{{ \App\Support\PublicAsset::url('css/financiers.css') }}">
     <script>
         try { document.documentElement.classList.toggle('rec-dark', localStorage.getItem('mode') === 'dark'); } catch (e) {}
     </script>
@@ -75,5 +75,5 @@
     </div>
 </div>
 @push('scripts')
-    <script src="{{ asset('js/financiers/form.js') }}"></script>
+    <script src="{{ \App\Support\PublicAsset::url('js/financiers/form.js') }}"></script>
 @endpush

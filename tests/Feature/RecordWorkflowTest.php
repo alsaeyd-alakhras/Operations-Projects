@@ -139,7 +139,8 @@ class RecordWorkflowTest extends TestCase
     public function test_branch_may_edit_only_while_undecided_not_done_and_not_archived(): void
     {
         foreach ([['management_status' => 'approved'], ['management_status' => 'rejected', 'management_notes' => 'سبب'], ['done' => 1], ['archived' => 1]] as $state) {
-            [$branchUser, $record] = $this->branchCase($state + ['eligible' => true, 'branch_notes' => 'رأي']);
+            // صلاحية الأرشيف ليصل الطلب إلى قاعدة «الحالة مؤرشفة» (بدونها 403: RecordReviewFixesTest)
+            [$branchUser, $record] = $this->branchCase($state + ['eligible' => true, 'branch_notes' => 'رأي'], ['records.archive']);
 
             $this->updateRecord($branchUser, $record, ['eligible' => '0', 'branch_notes' => 'تغيير'])->assertStatus(422)->assertJsonValidationErrors('eligible');
             $this->updateRecord($branchUser, $record, ['branch_notes' => 'تغيير'])->assertStatus(422)->assertJsonValidationErrors('branch_notes');

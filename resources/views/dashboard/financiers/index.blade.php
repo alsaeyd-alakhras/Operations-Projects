@@ -10,6 +10,8 @@
             'update' => $may('update'),
             'delete' => $may('delete'),
             'print' => $may('print'),
+            // تقرير حالات ممول واحد يعرض بيانات المرضى
+            'printCases' => $may('print') && $financierUser->can('view', \App\Models\Record::class),
         ],
         'urls' => [
             'index' => route('financiers.index', $archived ? ['archive' => 1] : []),
@@ -26,12 +28,12 @@
         <link rel="stylesheet" href="{{ asset('css/datatable/dataTables.dataTables.css') }}">
         <link rel="stylesheet" href="{{ asset('css/datatable/buttons.dataTables.css') }}">
 
-        <link rel="stylesheet" href="{{ asset('css/stickyTable.css') }}">
-        <link rel="stylesheet" href="{{ asset('css/style.css') }}">
-        <link rel="stylesheet" href="{{ asset('css/datatableIndex.css') }}">
-        <link rel="stylesheet" href="{{ asset('css/records.css') }}">
-        <link rel="stylesheet" href="{{ asset('css/admin-pages.css') }}">
-        <link rel="stylesheet" href="{{ asset('css/financiers.css') }}">
+        <link rel="stylesheet" href="{{ \App\Support\PublicAsset::url('css/stickyTable.css') }}">
+        <link rel="stylesheet" href="{{ \App\Support\PublicAsset::url('css/style.css') }}">
+        <link rel="stylesheet" href="{{ \App\Support\PublicAsset::url('css/datatableIndex.css') }}">
+        <link rel="stylesheet" href="{{ \App\Support\PublicAsset::url('css/records.css') }}">
+        <link rel="stylesheet" href="{{ \App\Support\PublicAsset::url('css/admin-pages.css') }}">
+        <link rel="stylesheet" href="{{ \App\Support\PublicAsset::url('css/financiers.css') }}">
         <script>
             try { document.documentElement.classList.toggle('rec-dark', localStorage.getItem('mode') === 'dark'); } catch (e) {}
         </script>
@@ -162,8 +164,8 @@
     @push('scripts')
         <script src="{{ asset('js/datatable/jquery.dataTables.min.js') }}"></script>
         <script src="{{ asset('js/datatable/dataTables.js') }}"></script>
-        <script src="{{ asset('js/records-table.js') }}"></script>
+        <script src="{{ \App\Support\PublicAsset::url('js/records-table.js') }}"></script>
         <script>window.FinancierPage = @json($pageConfig);</script>
-        <script src="{{ asset('js/financiers/index.js') }}"></script>
+        <script src="{{ \App\Support\PublicAsset::url('js/financiers/index.js') }}"></script>
     @endpush
 </x-front-layout>

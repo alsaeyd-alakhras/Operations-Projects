@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Branch;
+use App\Models\KuwaitiCase;
 use App\Models\Logs;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
@@ -75,6 +76,10 @@ class BranchController extends Controller
         // حذف الفرع يفك ارتباط مستخدميه به: لا يغير أحد (غير المدير العام) فرعه بهذه الطريقة
         $user = $request->user();
         abort_if(! $user->super_admin && (int) $user->branch_id === $branch->id, 403, 'لا يمكنك حذف فرعك');
+        // حذف فرع مرتبط يفتح لمستخدميه كل الفروع، ويجعل حالاته «بلا فرع» فتتجاوز رد المكتب وموافقة الإدارة
+        if ($branch->users()->exists() || $branch->records()->exists() || KuwaitiCase::withoutGlobalScopes()->where('branch_id', $branch->id)->exists()) {
+            return redirect()->route('branches.index')->with('danger', 'لا يمكن حذف فرع مرتبط بمستخدمين أو حالات');
+        }
         $name = $branch->name;
         $branch->delete();
         Logs::create([

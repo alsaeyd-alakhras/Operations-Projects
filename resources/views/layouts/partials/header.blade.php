@@ -27,7 +27,7 @@
     <!-- App CSS -->
     <link rel="stylesheet" href="{{ asset('assets/css/app-light.css') }}" id="lightTheme">
     <link rel="stylesheet" href="{{ asset('assets/css/app-dark.css') }}" id="darkTheme" disabled>
-    <link rel="stylesheet" href="{{ asset('css/style.css') }}">
+    <link rel="stylesheet" href="{{ \App\Support\PublicAsset::url('css/style.css') }}">
     <style>
         *{
             font-family: 'Tajawal', sans-serif !important;

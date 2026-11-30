@@ -218,7 +218,7 @@ class FinancierPageTest extends TestCase
         $this->seedFinanciers();
         $branch = Branch::create(['name' => 'فرع التقرير']);
         $this->makeRecord(['financier_number' => '9', 'branch_id' => $branch->id, 'name' => 'مريض الفرع', 'patient_ID' => '912345678']);
-        $user = $this->makeUser(['financiers.print'], ['branch_id' => $branch->id]);
+        $user = $this->makeUser(['financiers.print', 'records.view'], ['branch_id' => $branch->id]);
         $allowed = $user->allowedRecordColumns();
 
         PDF::shouldReceive('loadView')->once()->withArgs(function ($view, $data) use ($allowed) {

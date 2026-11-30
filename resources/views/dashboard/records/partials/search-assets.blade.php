@@ -13,9 +13,9 @@
     ];
 @endphp
 @push('styles')
-    <link rel="stylesheet" href="{{ asset('css/records-search.css') }}">
+    <link rel="stylesheet" href="{{ \App\Support\PublicAsset::url('css/records-search.css') }}">
 @endpush
 @push('scripts')
     <script>RecordsPage.config.search = @json($searchConfig);</script>
-    <script src="{{ asset('js/records/search.js') }}"></script>
+    <script src="{{ \App\Support\PublicAsset::url('js/records/search.js') }}"></script>
 @endpush

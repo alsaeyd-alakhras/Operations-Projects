@@ -253,8 +253,12 @@ class FinancierController extends Controller
         $request->validate(['type' => ['required', Rule::in(['all', 'single'])]]);
 
         if ($request->input('type') === 'single') {
+            // تقرير بحالات المرضى: يحتاج عرض السجلات، والأرشيف لصاحب صلاحيته
+            $this->authorize('view', Record::class);
             $financier = Financier::findOrFail($request->input('id'));
-            $records = Record::where('financier_number', $financier->financier_number)->orderBy('date')->orderBy('id')->get();
+            $records = Record::where('financier_number', $financier->financier_number)
+                ->when(! $request->user()->can('archive', Record::class), fn (Builder $query) => $query->where('archived', 0))
+                ->orderBy('date')->orderBy('id')->get();
             // قيود ملف أعمدة المستخدم تسري على بيانات الحالات المطبوعة
             $records = $this->stripRows($records->map->toArray());
             $this->log($request, 'print', 'تم طباعة تقرير الممول [ '.$financier->name.' ]');
