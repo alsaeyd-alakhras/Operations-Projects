@@ -106,4 +106,49 @@ class User extends Authenticatable
     {
         return $this->hasMany(RoleUser::class,'user_id','id');
     }
+
+    /** كل الصلاحيات المعرّفة في data/abilities.php بصيغة section.ability. */
+    public static function definedAbilities(): array
+    {
+        $defined = [];
+        foreach (app('abilities') as $section => $abilities) {
+            foreach (array_keys($abilities) as $ability) {
+                if ($ability !== 'name') {
+                    $defined[] = $section.'.'.$ability;
+                }
+            }
+        }
+
+        return $defined;
+    }
+
+    /** الصلاحيات المعرّفة التي يملكها المستخدم (المدير العام يملكها كلها)، وهي أيضاً ما يحق له منحه. */
+    public function ownedAbilities(): array
+    {
+        if ($this->super_admin) {
+            return self::definedAbilities();
+        }
+
+        return array_values(array_intersect(self::definedAbilities(), $this->roles->pluck('role_name')->all()));
+    }
+
+    /**
+     * هل يحق لهذا المستخدم تعديل/حذف الآخر؟ (إضافةً لصلاحية العملية نفسها)
+     * المدير العام لا يديره إلا مدير عام، ومستخدم الفرع محصور بفرعه،
+     * ولا يدير أحد من يملك صلاحية ليست عنده.
+     */
+    public function canManageUser(User $target): bool
+    {
+        if ($this->super_admin) {
+            return true;
+        }
+        if ($target->super_admin) {
+            return false;
+        }
+        if ($this->isBranchUser() && (int) $target->branch_id !== (int) $this->branch_id) {
+            return false;
+        }
+
+        return array_diff($target->ownedAbilities(), $this->ownedAbilities()) === [];
+    }
 }

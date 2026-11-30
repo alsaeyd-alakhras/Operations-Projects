@@ -58,23 +58,30 @@
                             <td>{{ $user->column_profile_id ? $user->columnProfile?->name : '' }}</td>
                             <td class="adm-num">{{ $user->last_activity }}</td>
                             <td class="adm-act">
+                                @php
+                                    $manageable = auth()->user()->canManageUser($user);
+                                    $canEdit = $manageable && auth()->user()->can('update', 'App\\Models\User');
+                                    $canDelete = $manageable && $user->id !== auth()->id() && auth()->user()->can('delete', 'App\\Models\User');
+                                @endphp
+                                @if ($canEdit || $canDelete)
                                 <div class="dropdown">
                                     <button class="adm-more" type="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" aria-label="إجراءات المستخدم {{ $user->name }}">
                                         <i class="fe fe-more-horizontal"></i>
                                     </button>
                                     <div class="dropdown-menu dropdown-menu-right rec-menu">
-                                        @can('update', 'App\\Models\User')
+                                        @if ($canEdit)
                                         <a class="dropdown-item" href="{{ route('users.edit', $user->id) }}"><i class="fe fe-edit"></i> تعديل</a>
-                                        @endcan
-                                        @can('delete', 'App\\Models\User')
+                                        @endif
+                                        @if ($canDelete)
                                         <form action="{{ route('users.destroy', $user->id) }}" method="post" onsubmit="return confirm('هل أنت متأكد من حذف هذا المستخدم؟');">
                                             @csrf
                                             @method('delete')
                                             <button type="submit" class="dropdown-item dropdown-item--danger"><i class="fe fe-trash"></i> حذف</button>
                                         </form>
-                                        @endcan
+                                        @endif
                                     </div>
                                 </div>
+                                @endif
                             </td>
                         </tr>
                         @empty

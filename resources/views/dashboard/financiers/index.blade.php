@@ -89,6 +89,7 @@
                                         @can('update', 'App\\Models\Financier')
                                         <a class="dropdown-item" href="{{ route('financiers.edit', $financier->id) }}"><i class="fe fe-edit"></i> تعديل</a>
                                         @endcan
+                                        @can('update', 'App\\Models\Financier')
                                         <form action="{{ route('financiers.archive') }}" method="post">
                                             @csrf
                                             <input type="hidden" name="id" value="{{ $financier->id }}">
@@ -96,6 +97,7 @@
                                                 <i class="fe fe-archive"></i> {{ $archiveEnable == true ? 'إستعادة' : 'أرشفة' }}
                                             </button>
                                         </form>
+                                        @endcan
                                         @can('delete', 'App\\Models\Financier')
                                         <form action="{{ route('financiers.destroy', $financier->id) }}" method="post" onsubmit="return confirm('هل أنت متأكد من حذف هذا الممول؟');">
                                             @csrf

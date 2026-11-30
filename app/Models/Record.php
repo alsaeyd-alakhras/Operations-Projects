@@ -38,6 +38,9 @@ class Record extends Model
         'medium' => 'عبء اجتماعي متوسط',
     ];
 
+    /** قيم لا يراها ولا يكتبها إلا من يملك records.financial (التكلفة وطبيب التخدير خارجها). */
+    public const FINANCIAL_FIELDS = ['doctor_share', 'anesthesiologists_share', 'bed', 'private'];
+
     protected $fillable = [
         'done', //2
         'date',

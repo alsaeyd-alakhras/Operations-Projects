@@ -5,17 +5,21 @@ namespace App\Http\Controllers;
 use App\Models\Financier;
 use App\Models\Logs;
 use App\Models\Record;
+use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
 use Mccarlosen\LaravelMpdf\Facades\LaravelMpdf as PDF;
 
 
 class FinancierController extends Controller
 {
+    use AuthorizesRequests;
+
     /**
      * Display a listing of the resource.
      */
     public function index()
     {
+        $this->authorize('view', Financier::class);
         $request = request();
         if($request->archive == 1){
             $financiers = Financier::where('archive',1)->orderByRaw("LPAD(financier_number, 10, '0') ASC")->get();
@@ -32,6 +36,7 @@ class FinancierController extends Controller
      */
     public function create()
     {
+        $this->authorize('create', Financier::class);
         $financier = new Financier();
         $financier_numbers = Record::select('financier_number')->distinct()->pluck('financier_number')->toArray();
         return view('dashboard.financiers.create', compact('financier', 'financier_numbers'));
@@ -42,7 +47,7 @@ class FinancierController extends Controller
      */
     public function store(Request $request)
     {
-
+        $this->authorize('create', Financier::class);
         $request->validate([
             'financier_number' => 'required|integer|unique:financiers,financier_number',
             'name'  => 'required|string|max:255',
@@ -93,18 +98,11 @@ class FinancierController extends Controller
     }
 
     /**
-     * Display the specified resource.
-     */
-    public function show(Financier $financier)
-    {
-        //
-    }
-
-    /**
      * Show the form for editing the specified resource.
      */
     public function edit(Financier $financier)
     {
+        $this->authorize('update', Financier::class);
         $financier_numbers = Record::select('financier_number')->distinct()->pluck('financier_number')->toArray();
         return view('dashboard.financiers.edit', compact('financier', 'financier_numbers'));
     }
@@ -114,7 +112,7 @@ class FinancierController extends Controller
      */
     public function update(Request $request, Financier $financier)
     {
-
+        $this->authorize('update', Financier::class);
         $request->validate([
             'financier_number' => 'required|integer|unique:financiers,financier_number,'.$financier->id,
             'name'  => 'required|string|max:255',
@@ -169,6 +167,7 @@ class FinancierController extends Controller
      */
     public function destroy(Request $request, Financier $financier)
     {
+        $this->authorize('delete', Financier::class);
         $financier->delete();
         Logs::create([
             'type' => 'delete',
@@ -180,6 +179,7 @@ class FinancierController extends Controller
     }
     public function print(Request $request)
     {
+        $this->authorize('print', Financier::class);
         $type = $request->type;
         Logs::create([
             'type' => 'print',
@@ -214,6 +214,7 @@ class FinancierController extends Controller
 
     public function archive(Request $request)
     {
+        $this->authorize('update', Financier::class);
         $financier = Financier::findOrFail($request->id);
 
         $financier->update([

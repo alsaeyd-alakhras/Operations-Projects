@@ -39,10 +39,12 @@ Route::group([
     Route::get('logs', [LogsController::class, 'index'])->name('logs.index');
 
 
+    // لا توجد صفحة عرض مفردة لهذه الموارد
+    Route::resource('records', RecordController::class)->except(['show']);
+    Route::resource('financiers', FinancierController::class)->except(['show']);
+    Route::resource('users', UserController::class)->except(['show']);
+
     Route::resources([
-        'records' => RecordController::class,
-        'financiers' => FinancierController::class,
-        'users' => UserController::class,
         'branches' => BranchController::class,
         'column-profiles' => ColumnProfileController::class,
     ]);

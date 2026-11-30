@@ -5,6 +5,12 @@
         try { document.documentElement.classList.toggle('rec-dark', localStorage.getItem('mode') === 'dark'); } catch (e) {}
     </script>
 @endpush
+@php
+    // نفس قيود السيرفر: لا يمنح المستخدم إلا صلاحياته، ومستخدم الفرع محصور بفرعه
+    $actor = auth()->user();
+    $grantable = $actor->ownedAbilities();
+    $ownBranchOnly = $actor->isBranchUser() && ! $actor->super_admin;
+@endphp
 <div class="rec-form rec-form--page">
     <div class="rec-form__body">
         <section class="rec-section">
@@ -36,11 +42,14 @@
                 <div class="form-group col-md-4">
                     <label for="branch_id">الفرع</label>
                     <select name="branch_id" id="branch_id" class="form-control">
+                        @unless ($ownBranchOnly)
                         <option value="">بدون فرع (مستخدم عادي)</option>
-                        @foreach (\App\Models\Branch::orderBy('name')->get() as $branch)
+                        @endunless
+                        @foreach (\App\Models\Branch::when($ownBranchOnly, fn ($query) => $query->whereKey($actor->branch_id))->orderBy('name')->get() as $branch)
                             <option value="{{ $branch->id }}" @selected(old('branch_id', $user->branch_id) == $branch->id)>{{ $branch->name }}</option>
                         @endforeach
                     </select>
+                    @error('branch_id')<small class="text-danger">{{ $message }}</small>@enderror
                 </div>
 
                 <div class="form-group col-md-4">
@@ -57,6 +66,9 @@
         </section>
         <section class="rec-section">
             <h6 class="rec-section__title">الصلاحيات</h6>
+            @if ($errors->has('abilities.*'))
+                <small class="text-danger d-block mb-2">{{ $errors->first('abilities.*') }}</small>
+            @endif
             <div id="user-roles" class="rec-perms">
                 @php $userAbilities = $user->roles()->pluck('role_name')->toArray(); @endphp
                 @foreach (app('abilities') as $abilities_name => $ability_array)
@@ -65,7 +77,7 @@
                         @foreach ($ability_array as $ability_name => $ability)
                             @if ($ability_name != 'name')
                             <label class="rec-perm" for="ability-{{$abilities_name . '.' . $ability_name}}">
-                                <input type="checkbox" name="abilities[]" id="ability-{{$abilities_name . '.' . $ability_name}}" value="{{$abilities_name . '.' . $ability_name}}" @checked(in_array($abilities_name . '.' . $ability_name, $userAbilities))>
+                                <input type="checkbox" name="abilities[]" id="ability-{{$abilities_name . '.' . $ability_name}}" value="{{$abilities_name . '.' . $ability_name}}" @checked(in_array($abilities_name . '.' . $ability_name, $userAbilities)) @disabled(! in_array($abilities_name . '.' . $ability_name, $grantable))>
                                 {{$ability}}
                             </label>
                             @endif

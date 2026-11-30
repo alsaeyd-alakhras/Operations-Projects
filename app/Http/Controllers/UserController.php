@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class UserController extends Controller
 {
@@ -16,10 +17,13 @@ class UserController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index()
+    public function index(Request $request)
     {
         $this->authorize('view', User::class);
-        $users = User::with(['branch', 'columnProfile'])->paginate(10);
+        $actor = $request->user();
+        $users = User::with(['branch', 'columnProfile', 'roles'])
+            ->when($actor->isBranchUser() && ! $actor->super_admin, fn ($query) => $query->where('branch_id', $actor->branch_id))
+            ->paginate(10);
         return view('dashboard.users.index', compact('users'));
     }
 
@@ -40,21 +44,20 @@ class UserController extends Controller
     {
         $this->authorize('create', User::class);
 
-        $request->validate([
+        $request->validate($this->accessRules($request) + [
             'name' => 'required',
             'username' => 'required|string|unique:users,username',
-            'branch_id' => 'nullable|exists:branches,id',
             'column_profile_id' => 'nullable|exists:column_profiles,id',
             'password' => 'required|same:confirm_password',
             'confirm_password' => 'required|same:password',
-        ],[
+        ], $this->accessMessages() + [
             'password.same' => 'كلمة المرور غير متطابقة',
             'confirm_password.same' => 'كلمة المرور غير متطابقة',
         ]);
         DB::beginTransaction();
         try{
-            $user = User::create(array_merge($request->all(), ['branch_id' => $request->branch_id ?: null, 'column_profile_id' => $request->column_profile_id ?: null]));
-            foreach ($request->abilities ?? [] as $role) {
+            $user = User::create($this->userData($request) + ['password' => $request->password]);
+            foreach (array_unique($request->abilities ?? []) as $role) {
                 RoleUser::create([
                     'role_name' => $role,
                     'user_id' => $user->id,
@@ -70,19 +73,12 @@ class UserController extends Controller
     }
 
     /**
-     * Display the specified resource.
-     */
-    public function show(User $user)
-    {
-        //
-    }
-
-    /**
      * Show the form for editing the specified resource.
      */
     public function edit(Request $request, User $user)
     {
-        $this->authorize('edit', User::class);
+        $this->authorize('update', User::class);
+        $this->authorizeTarget($request, $user);
         $btn_label = "تعديل";
         return view('dashboard.users.edit', compact('user', 'btn_label'));
     }
@@ -92,25 +88,17 @@ class UserController extends Controller
      */
     public function update(Request $request, User $user)
     {
-        $this->authorize('edit', User::class);
-        $request->validate([
+        $this->authorize('update', User::class);
+        $this->authorizeTarget($request, $user);
+        $request->validate($this->accessRules($request) + [
             'name' => 'required',
             'username' => 'required|string|unique:users,username,'.$user->id,
-            'branch_id' => 'nullable|exists:branches,id',
             'column_profile_id' => 'nullable|exists:column_profiles,id',
-        ]);
+        ], $this->accessMessages());
         DB::beginTransaction();
         try{
-            if(isset($request->password)){
-                $user->update($request->all());
-            }
-            $user->update([
-                'name' => $request->name,
-                'username' => $request->username,
-                'email' => $request->email,
-                'branch_id' => $request->branch_id ?: null,
-                'column_profile_id' => $request->column_profile_id ?: null,
-            ]);
+            // كلمة المرور الفارغة تبقي القديمة
+            $user->update($this->userData($request) + ($request->filled('password') ? ['password' => $request->password] : []));
             if ($request->abilities != null) {
                 $role_old = RoleUser::where('user_id', $user->id)->pluck('role_name')->toArray();
                 $role_new = $request->abilities;
@@ -148,7 +136,49 @@ class UserController extends Controller
     public function destroy(Request $request, User $user)
     {
         $this->authorize('delete', User::class);
+        abort_if($user->is($request->user()), 403, 'لا يمكنك حذف حسابك');
+        $this->authorizeTarget($request, $user);
         $user->delete();
         return redirect()->route('users.index')->with('success', 'تم حذف المستخدم');
+    }
+
+    private function authorizeTarget(Request $request, User $target): void
+    {
+        abort_unless($request->user()->canManageUser($target), 403);
+    }
+
+    /** الحقول المقبولة من النموذج فقط (super_admin لا يُقبل أبداً)؛ كلمة المرور تُضاف في مكانها. */
+    private function userData(Request $request): array
+    {
+        return [
+            'name' => $request->name,
+            'username' => $request->username,
+            'email' => $request->email,
+            'branch_id' => $request->branch_id ?: null,
+            'column_profile_id' => $request->column_profile_id ?: null,
+        ];
+    }
+
+    /** قيود الفرع والصلاحيات: مستخدم الفرع محصور بفرعه، ولا يمنح أحد صلاحية لا يملكها. */
+    private function accessRules(Request $request): array
+    {
+        $actor = $request->user();
+
+        return [
+            'branch_id' => $actor->isBranchUser() && ! $actor->super_admin
+                ? ['required', Rule::in([$actor->branch_id])]
+                : ['nullable', 'exists:branches,id'],
+            'abilities' => ['nullable', 'array'],
+            'abilities.*' => [Rule::in($actor->ownedAbilities())],
+        ];
+    }
+
+    private function accessMessages(): array
+    {
+        return [
+            'branch_id.required' => 'يمكنك إدارة مستخدمي فرعك فقط',
+            'branch_id.in' => 'يمكنك إدارة مستخدمي فرعك فقط',
+            'abilities.*.in' => 'لا يمكنك منح صلاحية لا تملكها',
+        ];
     }
 }

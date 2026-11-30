@@ -211,7 +211,6 @@
                     }
                     return new Intl.NumberFormat('en-US', { minimumFractionDigits: min, maximumFractionDigits: 2 }).format(number);
                 };
-                const canManage = @json(auth()->user()->can('management', 'App\\Models\\Record'));
                 const table = RecordsTable.init({
                     archived: 1,
                     userId: {{ (int) auth()->id() }},
@@ -295,7 +294,7 @@
                         { data: 'edit', name: 'actions', orderable: false, searchable: false, className: 'rec-actions', render: function(data, type, row) {
                             if (type !== 'display') return '';
                             let html = '';
-                            @can('create','App\Models\Record')
+                            @can('update','App\Models\Record')
                                 html += `<button class="btn btn-sm p-1 btn-icon text-primary edit_row" data-id="${data}" title="تعديل"><i class="fe fe-edit"></i></button>`;
                             @endcan
                             if (!isBranchUser) {
@@ -344,6 +343,8 @@
                     date: '',
                     name: '',
                     financier_number: '',
+                    address: '',
+                    displacement_address: '',
                     age: '',
                     patient_ID: '',
                     phone_number1: '',
@@ -371,6 +372,20 @@
                     user_id: '',
                     user : '',
                 }
+                // البحث داخل نموذج التعديل فقط (معرفات مثل file تتكرر في باقي الصفحة)
+                function field(key) {
+                    return $('#editForm').find('#' + key);
+                }
+                // ما يُرسل: حقول النموذج الموجودة وغير المعطلة فقط، كي لا يمسح السيرفر ما لم يظهر للمستخدم
+                function formData() {
+                    const data = {};
+                    $.each(record, function(key) {
+                        const input = field(key);
+                        if (!input.length || input.is(':disabled')) return;
+                        data[key] = key === 'done' ? (input.is(':checked') ? 1 : 0) : input.val();
+                    });
+                    return data;
+                }
                 function editRecordForm(id) {
                     $.ajax({
                         url: '{{ route("records.edit", ":id") }}'.replace(':id', id),
@@ -381,6 +396,8 @@
                             record.date = response.date;
                             record.name = response.name;
                             record.financier_number = response.financier_number;
+                            record.address = response.address;
+                            record.displacement_address = response.displacement_address;
                             record.age = response.age;
                             record.patient_ID = response.patient_ID;
                             record.phone_number1 = response.phone_number1;
@@ -398,7 +415,7 @@
                             record.displacement_status = response.displacement_status;
                             record.income_status = response.income_status;
                             record.family_burden = response.family_burden;
-                            record.distributed = response.distributed === null ? '' : (response.distributed ? '1' : '0');
+                            record.distributed = response.distributed === null || response.distributed === undefined ? '' : (response.distributed ? '1' : '0');
                             record.branch_id = response.branch_id === null ? '' : response.branch_id;
                             record.eligible = response.eligible === null ? '' : (response.eligible ? '1' : '0');
                             record.branch_notes = response.branch_notes === null ? '' : response.branch_notes;
@@ -409,17 +426,17 @@
                             record.user_id = response.user_id;
                             record.user = response.user;
                             $.each(record, function(key, value) {
-                                const input = $('#' + key); // البحث عن العنصر باستخدام id
+                                const input = field(key); // البحث عن العنصر داخل النموذج
                                 if (input.length) { // التحقق إذا كان العنصر موجودًا
                                     input.val(value); // تعيين القيمة
                                 }
                                 if(key == 'done') {
                                     if(value == 1) {
-                                        $('#done').prop('checked', true);
+                                        field('done').prop('checked', true);
                                     }else{
-                                        $('#done').prop('checked', false);
+                                        field('done').prop('checked', false);
                                     }
-                                    $('#done').val('');
+                                    field('done').val('');
                                 }
                             });
                             $('#addRecord').remove();
@@ -466,35 +483,13 @@
                     let isValid = true;
                     isValid = form.validate().form(); // تحقق من صحة النموذج
                     if (isValid) {
-                        $.each(record, function(key, value) {
-                            const input = $('#' + key); // البحث عن العنصر باستخدام id
-                            if(key == 'id'){
-                                //
-                            }else if(key == 'done'){
-                                if(input.is(':checked')) {
-                                    record[key] = 1;
-                                }else{
-                                    record[key] = 0;
-                                }
-                            }else{
-                                record[key] = input.val();
-                            }
-                        });
-                        let data = { ...record };
-                        if (isBranchUser) {
-                            data = { eligible: record.eligible, branch_notes: record.branch_notes, management_status: record.management_status, management_notes: record.management_notes };
-                        } else {
-                            delete data.eligible;
-                            delete data.branch_notes;
-                        }
-                        if (!canManage) { delete data.management_status; delete data.management_notes; }
                         $.ajax({
                             url: "{{ route('records.update', ':id') }}".replace(':id', record.id),
                             method: 'PUT',
                             headers: {
                                 'X-CSRF-TOKEN': '{{ csrf_token() }}'
                             },
-                            data: data,
+                            data: formData(),
                             success: function (response) {
                                 $('#editRecord').modal('hide');
                                 table.ajax.reload(null, false)
