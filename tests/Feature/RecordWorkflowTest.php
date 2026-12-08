@@ -167,31 +167,21 @@ class RecordWorkflowTest extends TestCase
 
     // ===== «تمت» =====
 
-    public function test_done_needs_management_approval(): void
+    public function test_done_does_not_wait_for_the_office_or_management(): void
     {
         $operator = $this->makeUser(self::OPERATOR);
         $branchId = $this->branch()->id;
-        // السجل الجديد بلا فرع لا يتجاوز الموافقة
-        $this->assertFalse($this->makeRecord()->canBeMarkedDone());
-        $blocked = [
+        $records = [
             $this->makeRecord(['branch_id' => $branchId]),
             $this->makeRecord(['branch_id' => $branchId, 'eligible' => true]),
+            $this->makeRecord(['branch_id' => $branchId, 'eligible' => false, 'branch_notes' => 'لا']),
             $this->makeRecord(['branch_id' => $branchId, 'eligible' => true, 'management_status' => 'pending']),
             $this->makeRecord(['branch_id' => $branchId, 'management_status' => 'rejected', 'management_notes' => 'سبب']),
-            // القديم الذي له فرع: نفس مسار الجديد
-            $this->fullRecord(['done' => 0, 'branch_id' => $branchId, 'eligible' => true]),
-            // القديم بلا فرع بعد رفض الإدارة: قرارها نهائي
-            $this->fullRecord(['done' => 0, 'management_status' => 'rejected', 'management_notes' => 'سبب']),
+            $this->fullRecord(['done' => 0]),
         ];
 
-        foreach ($blocked as $record) {
-            $this->updateRecord($operator, $record, $this->formPayload($record, ['done' => 1]))->assertStatus(422)->assertJsonValidationErrors('done');
-            $this->updateRecord($this->makeSuperAdmin(), $record, $this->formPayload($record, ['done' => 1]))->assertStatus(422);
-            $this->assertRecordHas($record, ['done' => 0, 'done_at' => null, 'done_by' => null]);
-            $this->assertFalse($this->freshRecord($record)->canBeMarkedDone());
-        }
-
-        foreach ([$this->makeRecord(['branch_id' => $branchId, 'eligible' => false, 'management_status' => 'approved']), $this->fullRecord(['done' => 0])] as $record) {
+        foreach ($records as $record) {
+            $this->assertTrue($record->canBeMarkedDone());
             $this->updateRecord($operator, $record, $this->formPayload($record, ['done' => 1]))->assertOk()->assertJson(['stage' => 'done', 'moved' => true]);
             $fresh = $this->freshRecord($record);
             $this->assertEquals(1, $fresh->done);
@@ -326,13 +316,13 @@ class RecordWorkflowTest extends TestCase
         }
         $this->assertSame($record->getOriginal('branch_id'), $record->branch_id, 'الرفض لا يترك الموديل نصف معدّل');
 
-        // حتى المدير العام الذي يحق له تصحيح الفرع لا يجعل السجل الجديد يتجاوز الموافقة
+        // حتى المدير العام الذي يحق له تصحيح الفرع لا يجعل السجل الجديد يُقرَّر فيه بلا مكتب
         $admin = $this->makeSuperAdmin();
         $this->actingAs($admin);
         $workflow->apply($record, ['branch_id' => null, 'nomination_source' => null], $admin)->save();
         $this->actingAs($user);
         $this->assertRecordHas($record, ['branch_id' => null, 'nomination_source' => 'yafa_secretariat', 'done' => 0]);
-        $this->assertFalse($this->freshRecord($record)->canBeMarkedDone());
+        $this->assertTrue($this->freshRecord($record)->canBeMarkedDone());
         $this->decide($user, $record, ['management_status' => 'approved'])->assertStatus(422);
     }
 
@@ -353,7 +343,7 @@ class RecordWorkflowTest extends TestCase
         $flags = RecordWorkflow::rowFlags($record, $manager);
         $this->assertFalse($flags['can_decide']);
         $this->assertSame(RecordWorkflow::REASON_WAITING_BRANCH, $flags['decision_block']);
-        $this->assertFalse($flags['can_mark_done']);
+        $this->assertTrue($flags['can_mark_done']);
 
         $record->forceFill(['eligible' => true, 'management_status' => 'approved'])->saveQuietly();
         $flags = RecordWorkflow::rowFlags($record, $manager);

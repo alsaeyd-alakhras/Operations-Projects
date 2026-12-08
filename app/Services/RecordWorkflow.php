@@ -19,10 +19,6 @@ class RecordWorkflow
 {
     public const REASON_ARCHIVED = 'الحالة مؤرشفة، استعدها أولاً';
 
-    public const REASON_NEEDS_APPROVAL = 'تحتاج «تمت العملية» إلى موافقة الإدارة';
-
-    public const REASON_MANAGEMENT_REJECTED = 'قرار الإدارة «مرفوض»';
-
     public const REASON_DONE_LOCKS_DECISION = 'ألغِ «تمت» قبل تغيير قرار الإدارة';
 
     public const REASON_WAITING_BRANCH = 'بانتظار رد المكتب';
@@ -63,20 +59,10 @@ class RecordWorkflow
 
     // ===== حالة السجل =====
 
-    /** «تمت» تحتاج موافقة الإدارة، عدا السجل القديم بلا فرع (ما لم ترفضه الإدارة). */
+    /** «تمت» بلا شرط على رد المكتب أو قرار الإدارة (قد يتبرع أحد بالمبلغ وتُجرى العملية قبلهما)؛ المؤرشفة تُستعاد أولاً. */
     public static function markDoneBlock(Record $record): ?string
     {
-        if ($record->isArchived()) {
-            return self::REASON_ARCHIVED;
-        }
-        if ($record->managementDecision() === 'rejected') {
-            return self::REASON_MANAGEMENT_REJECTED;
-        }
-        if ($record->managementDecision() === 'approved' || ($record->isLegacy() && ! $record->hasBranch())) {
-            return null;
-        }
-
-        return self::REASON_NEEDS_APPROVAL;
+        return $record->isArchived() ? self::REASON_ARCHIVED : null;
     }
 
     public static function unmarkDoneBlock(Record $record): ?string

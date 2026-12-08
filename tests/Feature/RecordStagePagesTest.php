@@ -202,8 +202,10 @@ class RecordStagePagesTest extends TestCase
         $record = Record::findOrFail($id);
         $this->assertOnlyOnPage($record, 'new');
 
-        // لا «تمت» ولا قرار قبل رد المكتب
-        $this->markDone($operator, $record)->assertStatus(422)->assertJsonValidationErrors(['done' => RecordWorkflow::REASON_NEEDS_APPROVAL]);
+        // «تمت» لا تنتظر أحداً، وإلغاؤها يرجع الحالة لصفحتها
+        $this->markDone($operator, $record)->assertOk()->assertJson(['stage' => 'done']);
+        $this->unmarkDone($operator, $record)->assertOk()->assertJson(['stage' => 'new']);
+        // لا قرار قبل رد المكتب
         $this->decide($manager, $record, ['management_status' => 'approved'])->assertStatus(422)->assertJsonValidationErrors(['management_status' => RecordWorkflow::REASON_WAITING_BRANCH]);
         $this->assertOnlyOnPage($record, 'new');
 
@@ -211,10 +213,7 @@ class RecordStagePagesTest extends TestCase
             ->assertJson(['previous_stage' => 'new', 'stage' => 'nomination', 'stage_label' => 'الترشيح', 'stage_url' => route('records.nomination'), 'moved' => true]);
         $this->assertOnlyOnPage($record, 'nomination');
 
-        // موافقة المكتب وحدها لا تكفي
-        $this->markDone($operator, $record)->assertStatus(422);
         $this->decide($manager, $record, ['management_status' => 'pending'])->assertOk()->assertJson(['moved' => false]);
-        $this->markDone($operator, $record)->assertStatus(422);
         $this->assertRecordHas($record, ['done' => 0, 'done_at' => null]);
 
         $this->decide($manager, $record, ['management_status' => 'approved'])->assertOk()->assertJson(['stage' => 'nomination']);
@@ -248,7 +247,6 @@ class RecordStagePagesTest extends TestCase
         $this->assertOnlyOnPage($record, 'new');
         $this->updateRecord($office, $record, ['eligible' => '0', 'branch_notes' => 'غير مستحق'])->assertOk()->assertJson(['stage' => 'rejected', 'moved' => true]);
         $this->assertOnlyOnPage($record, 'rejected');
-        $this->markDone($operator, $record)->assertStatus(422);
 
         $this->decide($manager, $record, ['management_status' => 'approved'])->assertOk()->assertJson(['previous_stage' => 'rejected', 'stage' => 'nomination']);
         $this->assertOnlyOnPage($record, 'nomination');
@@ -258,20 +256,21 @@ class RecordStagePagesTest extends TestCase
         $this->decide($manager, $record, ['management_status' => 'rejected', 'management_notes' => ' '])->assertStatus(422)->assertJsonValidationErrors('management_notes');
         $this->decide($manager, $record, ['management_status' => 'rejected', 'management_notes' => 'خارج الأولوية'])->assertOk()->assertJson(['stage' => 'rejected']);
         $this->assertOnlyOnPage($record, 'rejected');
-        $this->markDone($operator, $record)->assertStatus(422)->assertJsonValidationErrors(['done' => RecordWorkflow::REASON_MANAGEMENT_REJECTED]);
+        $this->markDone($operator, $record)->assertOk()->assertJson(['previous_stage' => 'rejected', 'stage' => 'done']);
+        $this->unmarkDone($operator, $record)->assertOk()->assertJson(['stage' => 'rejected']);
 
         // سحب القرار يرجع الحالة إلى صفحة رد المكتب
         $this->decide($manager, $record, ['management_status' => ''])->assertOk()->assertJson(['stage' => 'rejected', 'moved' => false]);
     }
 
-    public function test_a_legacy_record_without_branch_is_done_directly_from_the_new_page(): void
+    public function test_records_without_branch_are_done_directly_from_the_new_page(): void
     {
         $operator = $this->makeUser(self::OPERATOR);
         $legacy = $this->fullRecord(['done' => 0]);
         $new = $this->makeRecord();
 
-        $this->markDone($operator, $new)->assertStatus(422);
-        $this->assertOnlyOnPage($new, 'new');
+        $this->markDone($operator, $new)->assertOk()->assertJson(['previous_stage' => 'new', 'stage' => 'done']);
+        $this->assertOnlyOnPage($new, 'done');
 
         $this->markDone($operator, $legacy)->assertOk()->assertJson(['previous_stage' => 'new', 'stage' => 'done']);
         $this->assertOnlyOnPage($legacy, 'done');
@@ -369,10 +368,10 @@ class RecordStagePagesTest extends TestCase
         $user = $this->makeUser([...self::OPERATOR, 'records.management']);
 
         $flags = $this->listing($user, 'new')->json('data.0.flags');
-        $this->assertFalse($flags['can_mark_done']);
+        $this->assertTrue($flags['can_mark_done']);
         $this->assertFalse($flags['can_decide']);
         $this->assertSame(RecordWorkflow::REASON_WAITING_BRANCH, $flags['decision_block']);
-        $this->assertSame(RecordWorkflow::REASON_NEEDS_APPROVAL, $flags['done_block']);
+        $this->assertNull($flags['done_block']);
 
         $this->fullRecord(['done' => 1]);
         $flags = $this->listing($user, 'done')->json('data.0.flags');

@@ -123,6 +123,8 @@
                 },
                 language: $.extend({ emptyTable: 'لا توجد سجلات مطابقة', zeroRecords: 'لا توجد سجلات مطابقة' }, { url: config.languageUrl }),
                 ajax: { url: config.urls.index, data: function (data) {
+                    // البحث والترتيب في السيرفر لا يمران من DataTables؛ وصف كل عمود يجعل الرابط يتجاوز حد السيرفر (414) عند أي فلتر
+                    delete data.columns; delete data.search; delete data.order;
                     $.extend(data, extraParams());
                     data.year = state.year; data.q = state.q; data.filters = JSON.stringify(state.filters);
                     data.from_date = state.from_date; data.to_date = state.to_date; data[range.from] = state[range.from]; data[range.to] = state[range.to];
