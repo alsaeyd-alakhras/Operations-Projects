@@ -62,6 +62,14 @@ class RecordsExport extends TextSafeValueBinder implements FromArray, WithHeadin
             'nomination_source' => ['جهة الترشيح', 18, 'center'],
         ];
 
+        // عمودا صفحة «الكل» بعد «تمت العملية»
+        if ($this->data->contains(fn ($item) => array_key_exists('page_stage', $item))) {
+            $cols = array_slice($cols, 0, 2, true) + [
+                'page_stage' => ['الصفحة', 14, 'center'],
+                'archive_state' => ['الأرشفة', 14, 'center'],
+            ] + $cols;
+        }
+
         // عمود «الإقرار» لمن يحق له رؤيته فقط (قيمته فارغة لغيره)
         if ($this->data->contains(fn ($item) => ($item['consent'] ?? null) !== null)) {
             $cols['consent'] = ['الإقرار', 12, 'center'];

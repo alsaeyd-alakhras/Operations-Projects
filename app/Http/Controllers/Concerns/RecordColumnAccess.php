@@ -25,6 +25,9 @@ trait RecordColumnAccess
         if (in_array($key, $this->deniedFinancialFields(), true)) {
             return false;
         }
+        if (in_array($key, Record::PAGE_ALL_COLUMNS, true)) {
+            return true;
+        }
         $allowed = $this->allowedColumns();
 
         return $allowed === null || in_array(ColumnProfile::columnForFilter($key), $allowed, true);

@@ -90,7 +90,7 @@ jQuery(function ($) {
         { data: 'edit', name: 'actions', orderable: false, searchable: false, className: 'rec-actions', render: function (data, type, row) {
             if (type !== 'display') return '';
             var html = '';
-            if (config.stage === 'rejected' && row.rejection) {
+            if (row.rejection) {
                 html += '<button type="button" class="btn btn-sm p-1 btn-icon rec-reason-btn" title="سبب الرفض" aria-label="سبب الرفض"><i class="fe fe-info"></i></button>';
             }
             if (can.update) {
@@ -98,8 +98,10 @@ jQuery(function ($) {
             }
             if (!config.isBranchUser) {
                 if (can.archived) {
-                    var archiveLabel = config.archived ? 'استعادة' : 'أرشفة';
-                    html += '<button class="btn btn-sm p-1 btn-icon text-primary archived_row" data-id="' + (row.archived || data) + '" title="' + archiveLabel + '" aria-label="' + archiveLabel + '"><i class="fe ' + (config.archived ? 'fe-chevrons-up' : 'fe-archive') + '"></i></button>';
+                    // حسب الصف لا الصفحة: «الكل» يخلط المؤرشف وغيره
+                    var isArchived = row.flags.stage === 'archived';
+                    var archiveLabel = isArchived ? 'استعادة' : 'أرشفة';
+                    html += '<button class="btn btn-sm p-1 btn-icon text-primary archived_row" data-id="' + (row.archived || data) + '" data-type="' + (isArchived ? 'restore' : 'archived') + '" title="' + archiveLabel + '" aria-label="' + archiveLabel + '"><i class="fe ' + (isArchived ? 'fe-chevrons-up' : 'fe-archive') + '"></i></button>';
                 }
                 if (can['delete']) {
                     html += '<button class="btn btn-icon p-1 text-danger delete_row" data-id="' + (row['delete'] || data) + '" title="حذف"><i class="fe fe-trash"></i></button>';
@@ -108,6 +110,19 @@ jQuery(function ($) {
             return html;
         } }
     ]);
+
+    // صفحة «الكل»: أين الحالة، وهل هي مؤرشفة (بعد «تمت»)
+    var isAll = config.page === 'all';
+    if (isAll) {
+        var chips = { 'new': 'gray', nomination: 'amber', done: 'green', rejected: 'red', archived: 'gray' };
+        columns.splice(2, 0,
+            { data: 'flags.stage_label', name: 'page_stage', orderable: false, className: 'text-center', render: function (data, type, row) {
+                return type === 'display' ? '<span class="rec-chip rec-chip--' + chips[row.flags.stage] + '">' + data + '</span>' : data;
+            } },
+            { data: 'flags.stage', name: 'archive_state', orderable: false, className: 'text-center', render: function (data) {
+                return data === 'archived' ? 'مؤرشفة' : 'غير مؤرشفة';
+            } });
+    }
 
     var options = {
         archived: config.archived,
@@ -123,7 +138,7 @@ jQuery(function ($) {
         params: function () { return $.extend({ stage: config.stage }, page.params); },
         columns: columns
     };
-    if (config.allowedColumns) options.allowedColumns = config.allowedColumns;
+    if (config.allowedColumns) options.allowedColumns = config.allowedColumns.concat(['page_stage', 'archive_state']);
     page.table = RecordsTable.init(options);
 
     // ===== الحذف =====
@@ -152,7 +167,7 @@ jQuery(function ($) {
             url: urls.archivedRow,
             method: 'POST',
             headers: { 'X-CSRF-TOKEN': config.csrf },
-            data: { id: $(this).data('id'), type: config.archived ? 'restore' : 'archived' },
+            data: { id: $(this).data('id'), type: $(this).data('type') },
             success: function (response) {
                 page.reload();
                 page.refreshCounts();

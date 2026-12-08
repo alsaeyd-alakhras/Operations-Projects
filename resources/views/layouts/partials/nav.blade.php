@@ -37,12 +37,12 @@
                 @php
                     $navUser = auth()->user();
                     $kwArchived = request()->routeIs('kuwaiti-cases.index') && request()->boolean('archived');
-                    // صفحات السجلات الخمس بترتيبها؛ الأرشيف بصلاحيته
-                    $stageIcons = ['new' => 'fe-inbox', 'nomination' => 'fe-user-check', 'done' => 'fe-check-circle', 'rejected' => 'fe-x-circle', 'archived' => 'fe-archive'];
+                    // صفحات السجلات الخمس بترتيبها ثم «الكل»؛ الأرشيف بصلاحيته
+                    $stageIcons = ['new' => 'fe-inbox', 'nomination' => 'fe-user-check', 'done' => 'fe-check-circle', 'rejected' => 'fe-x-circle', 'archived' => 'fe-archive', 'all' => 'fe-list'];
                     $yafaItems = [];
-                    foreach (\App\Models\Record::STAGES as $stageKey => $stageLabel) {
+                    foreach (\App\Models\Record::PAGE_LABELS as $stageKey => $stageLabel) {
                         if ($navUser->can($stageKey === \App\Models\Record::STAGE_ARCHIVED ? 'archive' : 'view', \App\Models\Record::class)) {
-                            $stageRoute = \App\Models\Record::STAGE_ROUTES[$stageKey];
+                            $stageRoute = \App\Models\Record::PAGE_ROUTES[$stageKey];
                             $yafaItems[] = ['label' => $stageLabel, 'icon' => $stageIcons[$stageKey], 'url' => route($stageRoute), 'active' => request()->routeIs($stageRoute)];
                         }
                     }

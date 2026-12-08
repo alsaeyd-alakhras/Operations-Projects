@@ -4,6 +4,10 @@
 <tr>
 <th class="text-white text-center" data-label="الترقيم">#</th>
 <th>@include('dashboard.records._th-filter', ['col' => 'done', 'label' => 'تمت', 'type' => 'bool'])</th>
+@if ($stage === \App\Models\Record::PAGE_ALL)
+<th>@include('dashboard.records._th-filter', ['col' => 'page_stage', 'label' => 'الصفحة', 'type' => 'enum', 'options' => \App\Models\Record::STAGES, 'emptyOption' => false])</th>
+<th>@include('dashboard.records._th-filter', ['col' => 'archive_state', 'label' => 'الأرشفة', 'type' => 'enum', 'options' => ['0' => 'غير مؤرشفة', '1' => 'مؤرشفة'], 'emptyOption' => false])</th>
+@endif
 <th>@include('dashboard.records._th-filter', ['col' => 'date', 'label' => 'التاريخ', 'type' => 'date'])</th>
 <th class="sticky">@include('dashboard.records._th-filter', ['col' => 'name', 'label' => 'اسم المريض', 'type' => 'list'])</th>
 <th>@include('dashboard.records._th-filter', ['col' => 'financier', 'label' => 'اسم الممول', 'type' => 'list'])</th>
@@ -42,6 +46,10 @@
 <tr>
 <td class="text-white opacity-8 text-center" id="count_records"></td>
 <td></td>
+@if ($stage === \App\Models\Record::PAGE_ALL)
+<td></td>
+<td></td>
+@endif
 <td></td>
 <td class='sticky text-right'>المجموع</td>
 <td></td>

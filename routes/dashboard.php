@@ -39,6 +39,7 @@ Route::group([
     Route::get('records/done', [RecordController::class, 'done'])->name('records.done');
     Route::get('records/rejected', [RecordController::class, 'rejected'])->name('records.rejected');
     Route::get('records/archived', [RecordController::class, 'archived'])->name('records.archived');
+    Route::get('records/all', [RecordController::class, 'all'])->name('records.all');
     Route::get('records/stage-counts', [RecordController::class, 'stageCounts'])->name('records.stageCounts');
     Route::get('records/filter-options', [RecordController::class, 'filterOptions'])->name('records.filterOptions');
     Route::post('records/print', [RecordController::class, 'print'])->name('records.print');

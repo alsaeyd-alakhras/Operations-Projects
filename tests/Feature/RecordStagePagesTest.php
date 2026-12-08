@@ -91,10 +91,11 @@ class RecordStagePagesTest extends TestCase
     {
         $this->oneRecordPerStage();
         $counts = Record::stageCounts();
+        $counts['all'] = array_sum($counts);
 
         $html = $this->actingAs($this->makeSuperAdmin())->get(route('records.nomination'))->assertOk()->getContent();
         $tabs = $this->tabs($html);
-        $this->assertSame(array_keys(Record::STAGES), array_keys($tabs));
+        $this->assertSame(array_keys(Record::PAGE_LABELS), array_keys($tabs));
         foreach ($tabs as $stage => $count) {
             $this->assertSame($counts[$stage], $count, $stage);
         }
@@ -103,7 +104,7 @@ class RecordStagePagesTest extends TestCase
         $viewer = $this->makeUser(['records.view']);
         $this->assertArrayNotHasKey('archived', $this->tabs($this->actingAs($viewer)->get(route('records.index'))->getContent()));
         $this->ajaxAs($viewer)->get(route('records.stageCounts'))->assertOk()
-            ->assertExactJson(['counts' => array_diff_key($counts, ['archived' => 0])]);
+            ->assertExactJson(['counts' => array_merge(array_diff_key($counts, ['archived' => 0]), ['all' => $counts['all'] - $counts['archived']])]);
         $this->ajaxAs($this->makeSuperAdmin())->get(route('records.stageCounts'))->assertExactJson(['counts' => $counts]);
     }
 
@@ -118,7 +119,7 @@ class RecordStagePagesTest extends TestCase
         $this->fakePdf($printed);
 
         $this->ajaxAs($user)->get(route('records.stageCounts'))
-            ->assertExactJson(['counts' => ['new' => 1, 'nomination' => 1, 'done' => 1, 'rejected' => 1, 'archived' => 1]]);
+            ->assertExactJson(['counts' => ['new' => 1, 'nomination' => 1, 'done' => 1, 'rejected' => 1, 'archived' => 1, 'all' => 5]]);
 
         foreach (Record::STAGE_ROUTES as $stage => $route) {
             $json = $this->listing($user, $stage)->assertOk()->assertJsonPath('count', 1)->json();
@@ -126,7 +127,7 @@ class RecordStagePagesTest extends TestCase
 
             // ajaxAs يبقي ترويسات AJAX؛ الصفحة نفسها تُطلب بدونها
             $html = $this->flushHeaders()->actingAs($user)->get(route($route))->assertOk()->getContent();
-            $this->assertSame([1, 1, 1, 1, 1], array_values($this->tabs($html)));
+            $this->assertSame([1, 1, 1, 1, 1, 5], array_values($this->tabs($html)));
             $this->assertStringNotContainsString('حالة فرع آخر', $html);
             $this->assertStringNotContainsString('value="1999"', $html);
 
@@ -172,7 +173,7 @@ class RecordStagePagesTest extends TestCase
             $this->actingAs($user)->post(route('records.export'), ['filters' => '{}'] + $params)->assertForbidden();
             $this->actingAs($user)->post(route('records.print'), ['filters' => '{}', 'report' => 'basic'] + $params)->assertForbidden();
         }
-        $this->ajaxAs($user)->get(route('records.filterOptions', ['column' => 'name', 'stage' => 'all']))->assertStatus(422);
+        $this->ajaxAs($user)->get(route('records.filterOptions', ['column' => 'name', 'stage' => 'everything']))->assertStatus(422);
         $this->ajaxAs($user)->post(route('records.export'), ['filters' => '{}', 'stage' => ['new', 'done']])->assertStatus(422);
     }
 

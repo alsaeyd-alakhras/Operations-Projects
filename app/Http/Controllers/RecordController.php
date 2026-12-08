@@ -15,13 +15,14 @@ use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
 use Mccarlosen\LaravelMpdf\Facades\LaravelMpdf as PDF;
 use Yajra\DataTables\Facades\DataTables;
 
 /**
- * الصفحات الخمس لجدول السجلات: العرض، الأعداد، الفلاتر، المجاميع، التصدير، الطباعة، الحذف.
- * كل ما يُعرض أو يُصدّر محصور بصفحة واحدة (المرحلة محسوبة من الحقول، Record::stageSql).
+ * صفحات جدول السجلات: العرض، الأعداد، الفلاتر، المجاميع، التصدير، الطباعة، الحذف.
+ * كل ما يُعرض أو يُصدّر محصور بالصفحة المفتوحة: مرحلة واحدة (محسوبة من الحقول، Record::stageSql) أو «الكل».
  */
 class RecordController extends Controller
 {
@@ -55,6 +56,12 @@ class RecordController extends Controller
     public function archived(Request $request)
     {
         return $this->listing($request, Record::STAGE_ARCHIVED);
+    }
+
+    /** صفحة «الكل»: كل المراحل معاً، والأرشيف لمن يملك صلاحيته فقط. */
+    public function all(Request $request)
+    {
+        return $this->listing($request, Record::PAGE_ALL);
     }
 
     /** أعداد الصفحات للتبويبات (بقيد الفرع، وبدون الأرشيف لمن لا يراه). */
@@ -204,7 +211,8 @@ class RecordController extends Controller
         $stage = $this->requestStage($request);
         $this->authorizeStage($stage);
         $column = $request->string('column')->toString();
-        if (! array_key_exists($column, $this->filterableColumns()) || ! $this->columnAllowed($column)) {
+        // عمودا «الكل» خياراتهما ثابتة في الواجهة
+        if (! array_key_exists($column, $this->filterableColumns()) || in_array($column, Record::PAGE_ALL_COLUMNS, true) || ! $this->columnAllowed($column)) {
             return response()->json(['values' => [], 'truncated' => false]);
         }
 
@@ -231,6 +239,7 @@ class RecordController extends Controller
         return match ($column) {
             'financier' => 'financiers.name',
             'branch_name' => 'branches.name',
+            'archive_state' => 'records.archived',
             default => 'records.'.$column,
         };
     }
@@ -248,7 +257,7 @@ class RecordController extends Controller
         if ($stage === null || $stage === '') {
             return $request->boolean('archived') ? Record::STAGE_ARCHIVED : Record::STAGE_NEW;
         }
-        abort_unless(is_string($stage) && array_key_exists($stage, Record::STAGES), 422);
+        abort_unless(is_string($stage) && array_key_exists($stage, Record::PAGE_LABELS), 422);
 
         return $stage;
     }
@@ -260,18 +269,34 @@ class RecordController extends Controller
         $this->authorizeStage($stage);
         $records = $this->filteredRecordsQuery($this->filtersRequest($request), $stage)->get();
 
+        $rows = $this->recordRows($records);
+        if ($stage === Record::PAGE_ALL) {
+            $rows = $rows->map(fn (array $row, int $index) => $row + [
+                'page_stage' => $records[$index]->stage_label,
+                'archive_state' => $records[$index]->isArchived() ? 'مؤرشفة' : 'غير مؤرشفة',
+            ]);
+        }
+
         // تفريغ الأعمدة غير المسموحة لملف الأعمدة المقيّد
-        return $this->stripRows($this->recordRows($records));
+        return $this->stripRows($rows);
+    }
+
+    /** حصر الاستعلام بحالات الصفحة. */
+    private function onPage(Builder $query, string $stage): Builder
+    {
+        if ($stage === Record::PAGE_ALL) {
+            return $query->when(! auth()->user()->can('archive', Record::class), fn (Builder $q) => $q->where('records.archived', 0));
+        }
+
+        return $query->where('records.archived', $stage === Record::STAGE_ARCHIVED ? 1 : 0)->stage($stage);
     }
 
     /** سجلات صفحة واحدة مع جداولها المرتبطة، بقيد الفرع. */
     private function pageQuery(string $stage): Builder
     {
-        return Record::query()
+        return $this->onPage(Record::query()
             ->leftJoin('financiers', 'financiers.financier_number', '=', 'records.financier_number')
-            ->leftJoin('branches', 'branches.id', '=', 'records.branch_id')
-            ->where('records.archived', $stage === Record::STAGE_ARCHIVED ? 1 : 0)
-            ->stage($stage);
+            ->leftJoin('branches', 'branches.id', '=', 'records.branch_id'), $stage);
     }
 
     private function filteredRecordsQuery(Request $request, string $stage): Builder
@@ -311,6 +336,12 @@ class RecordController extends Controller
             if (! isset($types[$column]) || ! $this->columnAllowed($column)) continue;
             $qualified = $this->columnExpression($column);
             $filter = is_array($value) ? $value : ['values' => [$value]];
+            // «الصفحة» ليست عموداً: تعبير المرحلة المحسوب
+            if ($column === 'page_stage') {
+                $stages = array_values(array_intersect(array_keys(Record::STAGES), (array) ($filter['values'] ?? $filter['value'] ?? [])));
+                if ($stages) $query->whereIn(DB::raw(Record::stageSql()), $stages);
+                continue;
+            }
             // Enum/boolean UI filters use a scalar `value`; list filters use `values`.
             $values = $filter['values'] ?? (array_key_exists('value', $filter) ? [$filter['value']] : $filter);
             $values = array_values(array_filter((array) $values, fn ($item) => $item !== '' && $item !== null));
@@ -353,7 +384,7 @@ class RecordController extends Controller
 
     private function filterableColumns(): array
     {
-        return ['name' => 'list', 'financier_number' => 'list', 'address' => 'list', 'displacement_address' => 'list', 'patient_ID' => 'list', 'operation' => 'list', 'doctor' => 'list', 'anesthesia' => 'list', 'user_name' => 'list', 'financier' => 'list', 'phone_number1' => 'list', 'phone_number2' => 'list', 'amount' => 'list', 'doctor_share' => 'list', 'anesthesiologists_share' => 'list', 'bed' => 'list', 'private' => 'list', 'notes' => 'list', 'notes_2' => 'list', 'branch_name' => 'list', 'branch_notes' => 'list', 'management_status' => 'management_status', 'management_notes' => 'list', 'nomination_source' => 'nomination_source', 'displacement_status' => 'displacement_status', 'income_status' => 'income_status', 'family_burden' => 'family_burden', 'done' => 'boolean', 'distributed' => 'boolean', 'eligible' => 'boolean'];
+        return ['name' => 'list', 'financier_number' => 'list', 'address' => 'list', 'displacement_address' => 'list', 'patient_ID' => 'list', 'operation' => 'list', 'doctor' => 'list', 'anesthesia' => 'list', 'user_name' => 'list', 'financier' => 'list', 'phone_number1' => 'list', 'phone_number2' => 'list', 'amount' => 'list', 'doctor_share' => 'list', 'anesthesiologists_share' => 'list', 'bed' => 'list', 'private' => 'list', 'notes' => 'list', 'notes_2' => 'list', 'branch_name' => 'list', 'branch_notes' => 'list', 'management_status' => 'management_status', 'management_notes' => 'list', 'nomination_source' => 'nomination_source', 'displacement_status' => 'displacement_status', 'income_status' => 'income_status', 'family_burden' => 'family_burden', 'done' => 'boolean', 'distributed' => 'boolean', 'eligible' => 'boolean', 'page_stage' => 'stage', 'archive_state' => 'boolean'];
     }
 
     /** المجاميع والعدد للصفحة الحالية بعد الفلاتر. */
@@ -417,12 +448,12 @@ class RecordController extends Controller
             unset($counts[Record::STAGE_ARCHIVED]);
         }
 
-        return $counts;
+        return $counts + [Record::PAGE_ALL => array_sum($counts)];
     }
 
     private function recordYears(string $stage): array
     {
-        return Record::query()->where('records.archived', $stage === Record::STAGE_ARCHIVED ? 1 : 0)->stage($stage)->whereNotNull('date')->selectRaw('DISTINCT YEAR(date) as year')->orderByDesc('year')->pluck('year')->all();
+        return $this->onPage(Record::query(), $stage)->whereNotNull('date')->selectRaw('DISTINCT YEAR(date) as year')->orderByDesc('year')->pluck('year')->all();
     }
 
     private function filtersRequest(Request $request): Request

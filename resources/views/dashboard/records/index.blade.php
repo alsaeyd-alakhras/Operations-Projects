@@ -1,6 +1,6 @@
 {{--
     صفحة جدول السجلات لمرحلة واحدة. المالك: متحكم الصفحات والمسار.
-    $stage = مفتاح المرحلة (Record::STAGES)، و$page = index (صفحة «جديد») | nomination | done | rejected | archived.
+    $stage = مفتاح الصفحة (Record::PAGE_LABELS)، و$page = index (صفحة «جديد») | nomination | done | rejected | archived | all.
     الأجزاء في partials/ لكل ميزة ملفها (docs/phase1-contracts.md).
 --}}
 @php
@@ -25,7 +25,7 @@
             'viewArchive' => $may('archive'),
         ],
         'urls' => [
-            'index' => route(\App\Models\Record::STAGE_ROUTES[$stage]),
+            'index' => route(\App\Models\Record::PAGE_ROUTES[$stage]),
             'stageCounts' => route('records.stageCounts'),
             'filterOptions' => route('records.filterOptions'),
             'destroy' => route('records.destroy', ':id'),
@@ -59,7 +59,10 @@
     </x-slot:extra_nav>
     <div class="records-page" data-stage="{{ $stage }}">
         @include('dashboard.records.partials.tabs')
-        @include('dashboard.records.partials.search-panel')
+        {{-- صفحة «الكل» فيها كل الحالات، فلا معنى لـ«موجود في صفحات أخرى» --}}
+        @if ($stage !== \App\Models\Record::PAGE_ALL)
+            @include('dashboard.records.partials.search-panel')
+        @endif
         <div class="rec-card">
             <div class="rec-table-scroll">@include('dashboard.records.partials.table')</div>
         </div>
@@ -83,5 +86,7 @@
     @include('dashboard.records.partials.form-assets')
     @include('dashboard.records.partials.consent-assets')
     @include('dashboard.records.partials.import-assets')
-    @include('dashboard.records.partials.search-assets')
+    @if ($stage !== \App\Models\Record::PAGE_ALL)
+        @include('dashboard.records.partials.search-assets')
+    @endif
 </x-front-layout>

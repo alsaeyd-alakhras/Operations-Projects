@@ -81,6 +81,17 @@ class Record extends Model
         self::STAGE_ARCHIVED => 'records.archived',
     ];
 
+    /** صفحة «الكل»: عرض لكل المراحل معاً، وليست مرحلة (لا تدخل في STAGES ولا في الأعداد). */
+    public const PAGE_ALL = 'all';
+
+    /** صفحات الجدول بترتيب تبويباتها: المراحل ثم «الكل». */
+    public const PAGE_LABELS = self::STAGES + [self::PAGE_ALL => 'الكل'];
+
+    public const PAGE_ROUTES = self::STAGE_ROUTES + [self::PAGE_ALL => 'records.all'];
+
+    /** عمودا صفحة «الكل»، محسوبان من المرحلة فلا يقيدهما ملف الأعمدة. */
+    public const PAGE_ALL_COLUMNS = ['page_stage', 'archive_state'];
+
     /** حقول المسار: لا تُكتب من الطلبات إلا عبر RecordWorkflow. */
     public const WORKFLOW_FIELDS = ['done', 'branch_id', 'eligible', 'branch_notes', 'management_status', 'management_notes', 'nomination_source'];
 
