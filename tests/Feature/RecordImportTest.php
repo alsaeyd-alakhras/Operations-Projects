@@ -148,10 +148,10 @@ class RecordImportTest extends TestCase
         $this->assertTrue($lists->getRightToLeft());
 
         $headers = $this->headers($data);
-        $expected = array_map(fn (string $field) => ImportColumns::label($field).(ImportColumns::isRequired($field) ? ' *' : ''), ImportColumns::FIELDS);
+        $expected = array_map(fn (string $field) => ImportColumns::label($field).(ImportColumns::isRequired($field) ? ' *' : ''), ImportColumns::fields());
         $this->assertSame($expected, array_values($headers));
 
-        $letter = fn (string $field) => Coordinate::stringFromColumnIndex(array_search($field, ImportColumns::FIELDS, true) + 1);
+        $letter = fn (string $field) => Coordinate::stringFromColumnIndex(array_search($field, ImportColumns::fields(), true) + 1);
         // تنسيق العمود لا ينشئ صفوفاً فارغة في الملف
         $zip = new ZipArchive;
         $zip->open(end($this->files));
@@ -199,7 +199,7 @@ class RecordImportTest extends TestCase
         $sheet = $book->getSheetByName('البيانات');
         $rows = [$this->row(['name' => 'حالة النموذج 1', 'doctor' => 'د. '.$newDoctor, 'doctor_share' => 300, 'distributed' => 'نعم', 'notes' => "سطر\nثان"]), $this->row(['name' => 'حالة النموذج 2', 'patient_ID' => '400000002', 'doctor' => $newDoctor])];
         foreach ($rows as $index => $row) {
-            foreach (ImportColumns::FIELDS as $column => $field) {
+            foreach (ImportColumns::fields() as $column => $field) {
                 if (isset($row[$field])) {
                     $sheet->setCellValueExplicit([$column + 1, $index + 2], (string) $row[$field], DataType::TYPE_STRING);
                 }

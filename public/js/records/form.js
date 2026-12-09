@@ -51,6 +51,8 @@ jQuery(function ($) {
     var loading = false;
 
     // البحث داخل نموذج التعديل فقط (معرفات مثل file تتكرر في باقي الصفحة)
+    // حقول المبالغ الموجودة في النموذج (حقل «خاص» غائب ما دام مخفياً)
+    function moneyKeys() { return MONEY.filter(function (key) { return field(key).length; }); }
     function field(key) {
         return $form.find('#' + key);
     }
@@ -669,7 +671,7 @@ jQuery(function ($) {
 
         if (!config.isBranchUser) {
             var full = strict();
-            $.each(MONEY, function (_, key) {
+            $.each(moneyKeys(), function (_, key) {
                 var input = field(key)[0];
                 if (active(key) && input.validity && input.validity.badInput) add(key, text.number);
             });
@@ -683,7 +685,7 @@ jQuery(function ($) {
                 check('phone_number2', matches(/^05[0-9]{8}$/), text.phone);
                 check('age', between(0, 150), text.age);
                 check('financier_number', matches(/^[0-9]{1,12}$/), text.number);
-                $.each(MONEY, function (_, key) { check(key, between(0, 999999999999), text.number); });
+                $.each(moneyKeys(), function (_, key) { check(key, between(0, 999999999999), text.number); });
             } else {
                 if (changed('patient_ID')) check('patient_ID', matches(/^[0-9]+$/), 'رقم الهوية أرقام فقط');
                 if (active('age') && changed('age') && (val('age') === '' || !between(0, 150)(val('age')))) add('age', text.age);

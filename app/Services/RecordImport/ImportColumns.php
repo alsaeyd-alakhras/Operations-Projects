@@ -15,6 +15,12 @@ final class ImportColumns
     /** الحقول المستوردة بترتيبها في النموذج. */
     public const FIELDS = ['date', 'name', 'patient_ID', 'age', 'phone_number1', 'phone_number2', 'operation', 'doctor', 'amount', 'branch_id', 'address', 'displacement_address', 'displacement_status', 'income_status', 'family_burden', 'anesthesia', 'doctor_share', 'anesthesiologists_share', 'bed', 'private', 'distributed', 'notes', 'notes_2'];
 
+    /** الحقول المستوردة فعلاً: بدون «خاص» ما دام مخفياً. */
+    public static function fields(): array
+    {
+        return array_values(array_filter(self::FIELDS, fn (string $field) => $field !== 'private' || Record::showsPrivate()));
+    }
+
     /** أسماء أخرى مقبولة لعنوان العمود (منها عناوين النموذج القديم). */
     private const ALIASES = [
         'date' => ['تاريخ', 'تاريخ السجل'],
@@ -69,7 +75,7 @@ final class ImportColumns
         static $map = null;
         if ($map === null) {
             $map = [];
-            foreach (self::FIELDS as $field) {
+            foreach (self::fields() as $field) {
                 foreach (array_merge([self::label($field)], self::ALIASES[$field] ?? []) as $name) {
                     $map[self::headerKey($name)] = $field;
                 }

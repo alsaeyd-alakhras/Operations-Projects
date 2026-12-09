@@ -82,8 +82,10 @@ class RecordsExport extends TextSafeValueBinder implements FromArray, WithHeadin
                 'anesthesia'              => ['طبيب التخدير', 20, 'text'],
                 'anesthesiologists_share' => ['حصة طبيب التخدير', 16, 'money'],
                 'bed'                     => ['المبيت', 12, 'money'],
-                'private'                 => ['خاص', 12, 'money'],
             ];
+            if (Record::showsPrivate()) {
+                $cols['private'] = ['خاص', 12, 'money'];
+            }
         }
 
         if ($this->data->contains(fn ($item) => array_key_exists('address', $item))) {

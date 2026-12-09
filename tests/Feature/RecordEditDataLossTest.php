@@ -60,11 +60,13 @@ class RecordEditDataLossTest extends TestCase
         $this->ajaxAs($user)->post(route('records.store'), $this->strictPayload(['name' => 'بلا مالية'] + array_fill_keys(self::FINANCIAL, '9')))->assertOk();
 
         $record = Record::where('name', 'بلا مالية')->firstOrFail();
-        $this->assertRecordHas($record, array_fill_keys(self::FINANCIAL, null) + ['amount' => 2000]);
+        // «خاص» مخفي: لا يُكتب، وقيمته الافتراضية 0
+        $this->assertRecordHas($record, array_fill_keys(array_diff(self::FINANCIAL, ['private']), null) + ['private' => 0, 'amount' => 2000]);
     }
 
     public function test_user_with_financial_ability_and_super_admin_still_change_financial_values(): void
     {
+        config(['records.show_private' => true]);
         foreach ([$this->makeUser([...self::EDIT_ABILITIES, 'records.financial']), $this->makeSuperAdmin()] as $user) {
             $record = $this->fullRecord();
 

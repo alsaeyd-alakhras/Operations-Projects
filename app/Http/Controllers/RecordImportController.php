@@ -233,7 +233,7 @@ class RecordImportController extends Controller
     /** حقول الاستيراد التي يحق للمستخدم كتابتها (نفس قاعدة نموذج الإضافة). */
     private function writableFields(Request $request): array
     {
-        return array_values(array_filter(ImportColumns::FIELDS, fn (string $field) =>
+        return array_values(array_filter(ImportColumns::fields(), fn (string $field) =>
             $this->columnAllowed($field === 'branch_id' ? 'branch_name' : $field)
             && ($field !== 'date' || $request->user()->can('date', Record::class))));
     }

@@ -54,7 +54,7 @@ class RecordRules
             'doctor_share' => $money,
             'anesthesiologists_share' => $money,
             'bed' => $money,
-            'private' => $money,
+            ...(Record::showsPrivate() ? ['private' => $money] : []),
             'distributed' => ['nullable', 'boolean'],
             'notes' => ['nullable', 'string'],
             'notes_2' => ['nullable', 'string'],

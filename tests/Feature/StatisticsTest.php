@@ -355,6 +355,7 @@ class StatisticsTest extends TestCase
 
     public function test_money_totals_need_the_financial_ability(): void
     {
+        config(['records.show_private' => true]);
         $this->record(['amount' => 100, 'doctor_share' => 40, 'anesthesiologists_share' => 10, 'bed' => 5, 'private' => 1]);
         $this->record(['amount' => 200, 'doctor_share' => null, 'anesthesiologists_share' => 0, 'bed' => 0, 'private' => 0, 'done' => true]);
 

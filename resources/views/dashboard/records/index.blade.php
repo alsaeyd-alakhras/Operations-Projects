@@ -16,6 +16,7 @@
         'languageUrl' => asset('files/Arabic.json'),
         'defaultHidden' => $recordUser->defaultHiddenRecordColumns(),
         'canFinancial' => $may('financial'),
+        'showPrivate' => \App\Models\Record::showsPrivate(),
         'can' => [
             'update' => $may('update'),
             'delete' => $may('delete'),

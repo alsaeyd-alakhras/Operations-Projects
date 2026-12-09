@@ -92,6 +92,12 @@ class Record extends Model
     /** عمودا صفحة «الكل»، محسوبان من المرحلة فلا يقيدهما ملف الأعمدة. */
     public const PAGE_ALL_COLUMNS = ['page_stage', 'archive_state'];
 
+    /** حقل «خاص» مخفي حالياً (config/records.php)؛ كل ما يخصه في الواجهة والتقارير يمر من هنا. */
+    public static function showsPrivate(): bool
+    {
+        return (bool) config('records.show_private', false);
+    }
+
     /** حقول المسار: لا تُكتب من الطلبات إلا عبر RecordWorkflow. */
     public const WORKFLOW_FIELDS = ['done', 'branch_id', 'eligible', 'branch_notes', 'management_status', 'management_notes', 'nomination_source'];
 

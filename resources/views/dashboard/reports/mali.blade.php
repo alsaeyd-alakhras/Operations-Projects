@@ -113,7 +113,7 @@
                     <th>حصة الطبيب</th>
                     <th>التخدير</th>
                     <th>المبيت</th>
-                    <th>خاص</th>
+                    @if (\App\Models\Record::showsPrivate())<th>خاص</th>@endif
                 </tr>
             </thead>
             <tbody>
@@ -131,7 +131,7 @@
                     <td>{{ $record['doctor_share'] }}</td>  <!-- حصة الطبيب -->
                     <td>{{ $record['anesthesiologists_share'] }}</td>  <!-- حصة الأطباء المساعدين -->
                     <td>{{ $record['bed'] }}</td>  <!-- السرير -->
-                    <td>{{ $record['private'] }}</td>  <!-- خاص -->
+                    @if (\App\Models\Record::showsPrivate())<td>{{ $record['private'] }}</td>@endif  <!-- خاص -->
                 </tr>
             @endforeach
             </tbody>
@@ -143,7 +143,7 @@
                     <td>{{ number_format($recordsTotalArray['doctor_share']) }}</td>  <!-- حصة الطبيب -->
                     <td>{{ number_format($recordsTotalArray['anesthesiologists_share']) }}</td>  <!-- حصة الأطباء المساعدين -->
                     <td>{{ number_format($recordsTotalArray['bed']) }}</td>  <!-- السرير -->
-                    <td>{{ number_format($recordsTotalArray['private']) }}</td>  <!-- خاص -->
+                    @if (\App\Models\Record::showsPrivate())<td>{{ number_format($recordsTotalArray['private']) }}</td>@endif  <!-- خاص -->
                 </tr>
             </tfoot>
         </table>

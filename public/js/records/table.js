@@ -72,7 +72,7 @@ jQuery(function ($) {
         plain('anesthesia'),
         money('anesthesiologists_share'),
         money('bed'),
-        money('private'),
+        config.showPrivate ? money('private') : null,
         plain('address'),
         plain('displacement_address'),
         label('displacement_status'),
@@ -110,6 +110,8 @@ jQuery(function ($) {
             return html;
         } }
     ]);
+
+    columns = columns.filter(Boolean); // «خاص» مخفي ما لم يُفعّل
 
     // صفحة «الكل»: أين الحالة، وهل هي مؤرشفة (بعد «تمت»)
     var isAll = config.page === 'all';

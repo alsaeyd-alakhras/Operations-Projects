@@ -28,6 +28,7 @@
                     <div class="rec-perm-group">
                         <h6 class="rec-perm-group__title">{{ $groupName }}</h6>
                         @foreach ($groupColumns as $column)
+                            @continue($column === 'private' && ! \App\Models\Record::showsPrivate())
                             <label class="rec-perm" for="col-{{ $column }}">
                                 <input type="checkbox" name="columns[]" id="col-{{ $column }}" value="{{ $column }}" @checked(in_array($column, (array) $selected, true))>
                                 {{ \App\Models\ColumnProfile::COLUMNS[$column] }}

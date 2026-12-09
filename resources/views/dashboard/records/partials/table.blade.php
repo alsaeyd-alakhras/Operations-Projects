@@ -29,7 +29,9 @@
 <th>@include('dashboard.records._th-filter', ['col' => 'anesthesia', 'label' => 'طبيب التخدير', 'type' => 'list'])</th>
 <th>@include('dashboard.records._th-filter', ['col' => 'anesthesiologists_share', 'label' => 'حصة التخدير', 'type' => 'list'])</th>
 <th>@include('dashboard.records._th-filter', ['col' => 'bed', 'label' => 'المبيت', 'type' => 'list'])</th>
+@if (\App\Models\Record::showsPrivate())
 <th>@include('dashboard.records._th-filter', ['col' => 'private', 'label' => 'خاص', 'type' => 'list'])</th>
+@endif
 <th>@include('dashboard.records._th-filter', ['col' => 'address', 'label' => 'العنوان الحالي', 'type' => 'list'])</th>
 <th>@include('dashboard.records._th-filter', ['col' => 'displacement_address', 'label' => 'العنوان السابق', 'type' => 'list'])</th>
 <th>@include('dashboard.records._th-filter', ['col' => 'displacement_status', 'label' => 'حالة النزوح والسكن وتضرر البيت', 'type' => 'enum', 'options' => \App\Models\Record::DISPLACEMENT_STATUSES])</th>
@@ -71,7 +73,9 @@
 <td></td>
 <td class='text-white' id="total_anesthesiologists_share"></td>
 <td class='text-white' id="total_bed"></td>
+@if (\App\Models\Record::showsPrivate())
 <td class='text-white' id="total_private"></td>
+@endif
 <td></td>
 <td></td>
 <td></td>

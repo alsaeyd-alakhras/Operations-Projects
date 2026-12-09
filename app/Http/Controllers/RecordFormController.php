@@ -277,6 +277,7 @@ class RecordFormController extends Controller
     {
         return array_values(array_filter(self::RECORD_FIELDS, fn (string $field) =>
             $this->columnAllowed($field === 'branch_id' ? 'branch_name' : $field)
+            && ($field !== 'private' || Record::showsPrivate())
             && ($field !== 'date' || $request->user()->can('date', Record::class))));
     }
 

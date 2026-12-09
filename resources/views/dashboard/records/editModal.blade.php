@@ -144,9 +144,11 @@
             <div class="form-group col-md-3">
                 <x-form.input type="number" min="0" name="bed" label="المبيت" value="0" :disabled="$locked('bed')" />
             </div>
+            @if (\App\Models\Record::showsPrivate())
             <div class="form-group col-md-3">
                 <x-form.input type="number" min="0" name="private" label="خاص" :disabled="$locked('private')" />
             </div>
+            @endif
             @endcan
         </div>
     </section>

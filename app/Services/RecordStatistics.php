@@ -445,7 +445,7 @@ class RecordStatistics
             return [];
         }
 
-        return array_values(array_filter(self::MONEY_FIELDS, fn (string $field) => $this->allowed($field)));
+        return array_values(array_filter(self::MONEY_FIELDS, fn (string $field) => ($field !== 'private' || Record::showsPrivate()) && $this->allowed($field)));
     }
 
     private function allowed(string $column): bool
