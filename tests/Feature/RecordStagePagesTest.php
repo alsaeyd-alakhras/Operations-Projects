@@ -206,10 +206,6 @@ class RecordStagePagesTest extends TestCase
         // «تمت» لا تنتظر أحداً، وإلغاؤها يرجع الحالة لصفحتها
         $this->markDone($operator, $record)->assertOk()->assertJson(['stage' => 'done']);
         $this->unmarkDone($operator, $record)->assertOk()->assertJson(['stage' => 'new']);
-        // لا قرار قبل رد المكتب
-        $this->decide($manager, $record, ['management_status' => 'approved'])->assertStatus(422)->assertJsonValidationErrors(['management_status' => RecordWorkflow::REASON_WAITING_BRANCH]);
-        $this->assertOnlyOnPage($record, 'new');
-
         $this->updateRecord($office, $record, ['eligible' => '1'])->assertOk()
             ->assertJson(['previous_stage' => 'new', 'stage' => 'nomination', 'stage_label' => 'الترشيح', 'stage_url' => route('records.nomination'), 'moved' => true]);
         $this->assertOnlyOnPage($record, 'nomination');
@@ -370,8 +366,8 @@ class RecordStagePagesTest extends TestCase
 
         $flags = $this->listing($user, 'new')->json('data.0.flags');
         $this->assertTrue($flags['can_mark_done']);
-        $this->assertFalse($flags['can_decide']);
-        $this->assertSame(RecordWorkflow::REASON_WAITING_BRANCH, $flags['decision_block']);
+        $this->assertTrue($flags['can_decide']);
+        $this->assertNull($flags['decision_block']);
         $this->assertNull($flags['done_block']);
 
         $this->fullRecord(['done' => 1]);

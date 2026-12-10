@@ -21,10 +21,6 @@ class RecordWorkflow
 
     public const REASON_DONE_LOCKS_DECISION = 'ألغِ «تمت» قبل تغيير قرار الإدارة';
 
-    public const REASON_WAITING_BRANCH = 'بانتظار رد المكتب';
-
-    public const REASON_NO_BRANCH = 'حدد فرع الحالة أولاً';
-
     public const REASON_DONE_LOCKS_BRANCH_REPLY = 'لا يمكن تعديل رد المكتب بعد «تمت»';
 
     public const REASON_DECIDED_LOCKS_BRANCH_REPLY = 'لا يمكن تعديل رد المكتب بعد قرار الإدارة';
@@ -71,25 +67,16 @@ class RecordWorkflow
     }
 
     /**
-     * هل تستطيع الإدارة جعل القرار $target (approved أو rejected، أو null لسحب القرار)؟
-     * المكتب يرد أولاً للحالة التي لها فرع؛ السجل القديم بلا فرع في أي وقت.
+     * هل تستطيع الإدارة اتخاذ القرار (موافقة أو رفض) أو تغييره أو سحبه؟
+     * قرار الإدارة أعلى من المكتب: لا ينتظر رده، ولا يشترط أن يكون للحالة فرع.
      */
-    public static function decisionBlock(Record $record, ?string $target = 'approved'): ?string
+    public static function decisionBlock(Record $record): ?string
     {
         if ($record->isArchived()) {
             return self::REASON_ARCHIVED;
         }
-        if ($record->isDone()) {
-            return self::REASON_DONE_LOCKS_DECISION;
-        }
-        if ($target === null) {
-            return null;
-        }
-        if ($record->hasBranch()) {
-            return $record->branchReplied() ? null : self::REASON_WAITING_BRANCH;
-        }
 
-        return $record->isLegacy() ? null : self::REASON_NO_BRANCH;
+        return $record->isDone() ? self::REASON_DONE_LOCKS_DECISION : null;
     }
 
     /** المكتب يعدّل «يستحق» وملاحظاته ما دام لا قرار إدارة، والحالة ليست «تمت» ولا مؤرشفة. */
@@ -335,7 +322,7 @@ class RecordWorkflow
         $old = $record->managementDecision();
         $new = in_array($status, Record::MANAGEMENT_DECISIONS, true) ? $status : null;
         if ($new !== $old) {
-            $this->block('management_status', self::decisionBlock($record, $new));
+            $this->block('management_status', self::decisionBlock($record));
         }
         if ($new === 'rejected' && $this->text($notes) === '') {
             $this->fail('management_notes', self::REASON_REJECTION_NEEDS_REASON);

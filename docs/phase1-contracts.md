@@ -27,7 +27,7 @@ Read with `docs/yafa-phase1-plan.md`. Wave 1 = A, B, C, D, H in parallel; wave 2
 - `apply(Record $r, array $input, User $user): Record` — the only way to write `WORKFLOW_FIELDS` from a request. Does not save. Do not `fill()` those fields first. Throws `ValidationException` (field => Arabic reason) and leaves the model untouched. Unchanged values are no-ops. Branch users: only `eligible`, `branch_notes` (+ management fields with the ability); others never write those two; management fields need `records.management`; `done` needs `records.done`.
 - `markDone($r, $user)`, `unmarkDone($r, $user)` — apply and save; throw `ValidationException`.
 - `newRecordAttributes(array $data): array`, `assertNewRecordNotDone(array $data): void` — every create path.
-- Static reasons (null = allowed): `markDoneBlock($r)`, `unmarkDoneBlock($r)`, `decisionBlock($r, $target = 'approved')`, `branchReplyBlock($r)`, `branchChangeBlock($r)`. Messages are `REASON_*` constants.
+- Static reasons (null = allowed): `markDoneBlock($r)`, `unmarkDoneBlock($r)`, `decisionBlock($r)`, `branchReplyBlock($r)`, `branchChangeBlock($r)`. Messages are `REASON_*` constants.
 - `saveSummary(Record $r, ?string $previousStage): array` => `record_id`, `stage`, `stage_label`, `stage_url`, `previous_stage`, `moved`. Already merged into the JSON of store, update and management.
 - `rowFlags(Record $r, User $u): array` => `stage`, `stage_label`, `can_mark_done`, `can_unmark_done`, `done_block`, `can_decide`, `decision_block`, `can_reply`, `reply_block`, `branch_locked`.
 
