@@ -250,7 +250,7 @@ jQuery(function ($) {
         var $box = $('#organisationBox');
         var $number = field('financier_number');
         if (!$box.length) return;
-        var show = institution() && !$number.is(':disabled');
+        var show = !$number.is(':disabled');
         $box.toggle(show);
         if (show) {
             loadOrganisations();
@@ -258,18 +258,18 @@ jQuery(function ($) {
         } else {
             closeAddPanel();
         }
-        // مع «مؤسسة» يأتي الرقم من القائمة؛ يبقى قابلاً للكتابة إن تعذر تحميلها
+        // الرقم يأتي من القائمة؛ يبقى قابلاً للكتابة إن تعذر تحميلها (والسيرفر يتحقق منه)
         $number.prop('readonly', show && organisations !== null);
     }
     function pickNumber(number) {
-        state.pickedNumber = number;
         field('financier_number').val(number);
         clearError(field('financier_number'));
         clearError($picker);
     }
 
     initSelect($picker, {
-        placeholder: 'ابحث باسم المؤسسة أو رقمها',
+        placeholder: 'ابحث باسم الممول أو رقمه',
+        allowClear: true,
         tags: !!settings.canAddOrganisation,
         matcher: function (params, data) {
             var term = normalize(latinDigits(params.term || ''));
@@ -299,6 +299,11 @@ jQuery(function ($) {
             return;
         }
         pickNumber(id);
+        closeAddPanel();
+    });
+
+    $picker.on('select2:clear', function () {
+        pickNumber('');
         closeAddPanel();
     });
 
@@ -690,9 +695,9 @@ jQuery(function ($) {
                 if (changed('patient_ID')) check('patient_ID', matches(/^[0-9]+$/), 'رقم الهوية أرقام فقط');
                 if (active('age') && changed('age') && (val('age') === '' || !between(0, 150)(val('age')))) add('age', text.age);
             }
+            if (addPanelOpen()) add('org_picker', text.finishOrganisation);
             if (institution()) {
                 var numberChanged = changed('nomination_source') || changed('financier_number');
-                if (addPanelOpen()) add('org_picker', text.finishOrganisation);
                 if (active('financier_number') && (full || numberChanged)) {
                     if (val('financier_number') === '') {
                         add('financier_number', text.chooseOrganisation);
@@ -815,7 +820,7 @@ jQuery(function ($) {
         state = {
             session: state.session + 1, mode: mode, workflow: response.workflow || {}, original: {}, kept: {},
             legacy: false, saving: false, confirmedId: null, confirmId: null, hintId: null,
-            manualNumber: '', pickedNumber: null, confirmedNumber: null
+            confirmedNumber: null
         };
         state.legacy = mode === 'edit' && !!state.workflow.legacy;
 
@@ -975,14 +980,6 @@ jQuery(function ($) {
     $form.on('change', '#management_status', updateRequired);
     $form.on('change', '#branch_id', updateDependents);
     $form.on('change', '#nomination_source', function () {
-        if (institution()) {
-            state.manualNumber = val('financier_number');
-            state.pickedNumber = null;
-        } else if (state.pickedNumber !== null && val('financier_number') === state.pickedNumber) {
-            // الرقم جاء من اختيار المؤسسة: يرجع ما كان قبلها
-            field('financier_number').val(state.manualNumber);
-            state.pickedNumber = null;
-        }
         $form.find('.has-error').has('#financier_number, #org_picker').find('input, select').each(function () { clearError($(this)); });
         updateDependents();
     });

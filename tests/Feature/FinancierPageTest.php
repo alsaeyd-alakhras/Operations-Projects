@@ -306,12 +306,12 @@ class FinancierPageTest extends TestCase
     public function test_create_form_suggests_the_next_number_across_both_tables(): void
     {
         $this->financier('60');
-        $this->makeRecord(['financier_number' => '75']);
+        $this->makeRecord(['financier_number' => '1075']);
 
-        $this->actingAs($this->admin)->get(route('financiers.create'))->assertOk()->assertSee('value="76"', false);
+        $this->actingAs($this->admin)->get(route('financiers.create'))->assertOk()->assertSee('value="1076"', false);
 
         $check = fn (array $query) => $this->getJson(route('financiers.checkNumber', $query))->assertOk()->json();
-        $this->assertSame(['suggested' => 76, 'number' => '75', 'exists' => false, 'records_count' => 1], $check(['number' => 75]));
+        $this->assertSame(['suggested' => 1076, 'number' => '1075', 'exists' => false, 'records_count' => 1], $check(['number' => 1075]));
         $this->assertTrue($check(['number' => 60])['exists']);
         $this->assertFalse($check(['number' => 60, 'except' => Financier::where('financier_number', '60')->value('id')])['exists']);
         $this->assertSame(0, $check([])['records_count']);

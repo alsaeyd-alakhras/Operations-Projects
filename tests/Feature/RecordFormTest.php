@@ -255,6 +255,42 @@ class RecordFormTest extends TestCase
         $this->assertRecordHas($record, ['financier_number' => '990002']);
     }
 
+    public function test_only_the_financier_number_ability_writes_the_number(): void
+    {
+        Financier::create(['financier_number' => '990030', 'name' => 'ممول']);
+        $record = $this->fullRecord(['financier_number' => '123456']);
+        $without = $this->makeUser(self::EDIT_ABILITIES);
+        $without->roles()->where('role_name', 'records.financier-number')->delete();
+        $without = $without->fresh();
+
+        $this->updateRecord($without, $record, ['financier_number' => '990030', 'notes' => 'تعديل'])->assertOk();
+        $this->assertRecordHas($record, ['financier_number' => '123456', 'notes' => 'تعديل']);
+
+        $with = $this->makeUser([...self::EDIT_ABILITIES, 'records.financier-number']);
+        $this->updateRecord($with, $record, ['financier_number' => '990030'])->assertOk();
+        $this->assertRecordHas($record, ['financier_number' => '990030']);
+    }
+
+    public function test_a_changed_number_must_belong_to_a_financier_on_old_records_too(): void
+    {
+        $admin = $this->makeSuperAdmin();
+        $record = $this->fullRecord(['financier_number' => '123456']);
+
+        // رقم قديم بلا ممول لا يمنع الحفظ ما دام لم يتغير
+        $this->updateRecord($admin, $record, ['financier_number' => '123456', 'notes' => 'تعديل'])->assertOk();
+        $this->updateRecord($admin, $record, ['financier_number' => '654321'])
+            ->assertStatus(422)->assertJsonValidationErrors(['financier_number' => RecordFormController::REASON_UNKNOWN_ORGANISATION]);
+        $this->assertRecordHas($record, ['financier_number' => '123456']);
+        $this->updateRecord($admin, $record, ['financier_number' => ''])->assertOk();
+        $this->assertRecordHas($record, ['financier_number' => null]);
+    }
+
+    public function test_a_hand_typed_external_number_stays_below_the_association_range(): void
+    {
+        $this->ajaxAs($this->makeSuperAdmin())->post(route('records.organisations.store'), ['name' => 'خارجية', 'financier_number' => (string) Financier::ASSOCIATION_FLOOR])
+            ->assertStatus(422)->assertJsonValidationErrors('financier_number');
+    }
+
     public function test_a_user_without_the_financier_number_column_cannot_choose_an_institution(): void
     {
         // كل الأعمدة الإجبارية ظاهرة، وعمود «رقم الممول» وحده محجوب
@@ -267,7 +303,7 @@ class RecordFormTest extends TestCase
 
     public function test_an_organisation_is_added_from_the_form_with_a_warning_for_numbers_used_by_records(): void
     {
-        $user = $this->makeUser(['records.view', 'records.create']);
+        $user = $this->makeUser(['records.view', 'records.create', 'records.financier-number']);
         $record = $this->fullRecord(['financier_number' => '990010']);
         $this->fullRecord(['financier_number' => '990010']);
         $before = $this->snapshot($record);
@@ -307,10 +343,11 @@ class RecordFormTest extends TestCase
     {
         Financier::create(['financier_number' => '990020', 'name' => 'مؤسسة محجوبة']);
         $branchUser = $this->makeUser(['records.view', 'records.update'], ['branch_id' => $this->branch()->id]);
-        $noColumn = $this->makeUser(['records.create'], ['column_profile_id' => $this->restrictedProfile(['notes'])->id]);
-        $noName = $this->makeUser(['records.create'], ['column_profile_id' => $this->restrictedProfile(['financier_number'])->id]);
+        $noColumn = $this->makeUser(['records.create', 'records.financier-number'], ['column_profile_id' => $this->restrictedProfile(['notes'])->id]);
+        $noName = $this->makeUser(['records.create', 'records.financier-number'], ['column_profile_id' => $this->restrictedProfile(['financier_number'])->id]);
 
-        foreach ([$this->makeUser(['records.view', 'financiers.view']), $branchUser, $noColumn] as $user) {
+        $noAbility = $this->makeUser(['records.create', 'records.update']);
+        foreach ([$this->makeUser(['records.view', 'financiers.view']), $branchUser, $noColumn, $noAbility] as $user) {
             $this->ajaxAs($user)->get(route('records.organisations.index'))->assertForbidden();
             $this->ajaxAs($user)->get(route('records.organisations.checkNumber'))->assertForbidden();
             $this->ajaxAs($user)->post(route('records.organisations.store'), ['name' => 'م', 'financier_number' => '990021'])->assertForbidden();

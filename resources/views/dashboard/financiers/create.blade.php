@@ -3,7 +3,7 @@
         <div class="adm-head">
             <h2 class="adm-title page-title">إضافة حساب ممول جديد</h2>
         </div>
-        <form action="{{route('financiers.store')}}" method="post">
+        <form action="{{route('financiers.store')}}" method="post" enctype="multipart/form-data">
             @csrf
             @include("dashboard.financiers._form")
         </form>

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\RecordFormController;
 use App\Models\Doctor;
 use App\Models\Financier;
 use App\Models\Logs;
@@ -34,7 +35,7 @@ class RecordImportTest extends TestCase
 {
     use BuildsRecordRequests, DatabaseTransactions;
 
-    private const IMPORTER = ['records.view', 'records.import', 'records.date', 'records.archive'];
+    private const IMPORTER = ['records.view', 'records.import', 'records.date', 'records.archive', 'records.financier-number'];
 
     private array $files = [];
 
@@ -120,7 +121,7 @@ class RecordImportTest extends TestCase
         $columns = array_keys(\App\Models\ColumnProfile::COLUMNS);
         $cases = [
             'العنوان السابق' => array_diff($columns, ['displacement_address']),
-            'اختيار «مؤسسة» يحتاج صلاحية على رقم الممول' => array_diff($columns, ['financier_number']),
+            RecordFormController::REASON_ORGANISATION_NEEDS_NUMBER => array_diff($columns, ['financier_number']),
         ];
 
         foreach ($cases as $reason => $allowed) {
@@ -178,7 +179,7 @@ class RecordImportTest extends TestCase
 
     public function test_the_template_carries_only_what_the_user_may_write(): void
     {
-        $headers = $this->headers($this->downloadTemplate($this->makeUser(['records.import']))->getSheet(0));
+        $headers = $this->headers($this->downloadTemplate($this->makeUser(['records.import', 'records.financier-number']))->getSheet(0));
 
         foreach (['حصة الطبيب', 'حصة التخدير', 'المبيت', 'خاص', 'التاريخ', 'التاريخ *'] as $hidden) {
             $this->assertNotContains($hidden, $headers);
@@ -438,7 +439,7 @@ class RecordImportTest extends TestCase
             ->getContent();
         $this->assertStat($html, 'importWarnings', 3 + count($this->newDoctorsIn($html)));
 
-        $limited = $this->makeUser(['records.view', 'records.import']);
+        $limited = $this->makeUser(['records.view', 'records.import', 'records.financier-number']);
         $this->preview($limited, $this->upload($rows))->assertOk()
             ->assertSee('سجل سابق ظاهر')->assertDontSee('سجل مؤرشف سابق')->assertSee('في الأرشيف');
 
@@ -461,7 +462,7 @@ class RecordImportTest extends TestCase
     public function test_columns_outside_the_users_permissions_are_ignored_and_the_date_is_today(): void
     {
         Carbon::setTestNow('2026-03-04 10:00:00');
-        $user = $this->makeUser(['records.view', 'records.import']);
+        $user = $this->makeUser(['records.view', 'records.import', 'records.financier-number']);
         Financier::create(['financier_number' => '990006', 'name' => 'مؤسسة '.Str::random(5)]);
         $row = $this->row(['name' => 'بلا صلاحيات', 'date' => 'أي كلام', 'doctor_share' => 300, 'bed' => 'خطأ']) + ['management_status' => 'موافق', 'done' => 1, 'financier_number' => '5'];
         $headers = array_merge(array_map(ImportColumns::label(...), array_slice(array_keys($row), 0, -3)), ['موافقة الإدارة', 'تمت العملية', 'رقم الممول']);

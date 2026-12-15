@@ -247,7 +247,7 @@ class RecordImportController extends Controller
         }
 
         // كل صف مستورد جهته «مؤسسة»
-        return $this->columnAllowed('financier_number') ? null : RecordFormController::REASON_ORGANISATION_NEEDS_NUMBER;
+        return $this->mayAssignFinancier() ? null : RecordFormController::REASON_ORGANISATION_NEEDS_NUMBER;
     }
 
     private function analyzer(Request $request, array $writable): ImportAnalyzer
@@ -259,7 +259,7 @@ class RecordImportController extends Controller
 
     private function mayAddOrganisation(): bool
     {
-        return $this->columnAllowed('financier') && $this->columnAllowed('financier_number');
+        return $this->columnAllowed('financier') && $this->mayAssignFinancier();
     }
 
     /** الأسماء لمن يحق له عمود «اسم الممول» فقط. */

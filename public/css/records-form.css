@@ -54,6 +54,15 @@ html.rec-dark .rec-field-error { color: #ff8a8f; }
     text-align: start;
 }
 #editRecord .select2-container--bootstrap4 .select2-selection__placeholder { color: var(--rec-muted); line-height: 38px; }
+/* زر مسح الاختيار: لون القالب أبيض على أبيض */
+#editRecord .select2-container--bootstrap4 .select2-selection--single .select2-selection__clear {
+    float: left;
+    margin: 0 0 0 20px;
+    background: transparent;
+    color: var(--rec-muted);
+    font-size: 18px;
+    line-height: 38px;
+}
 /* السهم جهة اليسار في RTL حتى لا يغطي النص */
 #editRecord .select2-container--bootstrap4 .select2-selection--single .select2-selection__arrow { top: 0; right: auto; left: 8px; width: 20px; height: 38px; }
 #editRecord .select2-container--bootstrap4 .select2-selection--single .select2-selection__arrow b { top: 50%; border-top-color: var(--rec-muted); }

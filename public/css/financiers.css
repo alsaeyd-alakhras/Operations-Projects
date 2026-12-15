@@ -41,7 +41,7 @@
 .fin-tab.is-active b { background: rgba(255, 255, 255, .22); color: #fff; }
 
 /* ---------- Table ---------- */
-.fin-page { --rec-actions-w: 136px; }
+.fin-page { --rec-actions-w: 164px; }
 .fin-page table.dataTable tbody td.fin-number { color: var(--rec-text) !important; font-weight: 700; }
 .fin-page table.dataTable tbody tr > td:nth-child(2):not(.fin-number) { color: var(--rec-text) !important; }
 .fin-page table.dataTable tfoot td.rec-num { text-align: end; }
@@ -74,6 +74,28 @@ html.rec-dark .fin-note--danger { color: #ff8a8a; }
     cursor: pointer;
 }
 .fin-suggest:hover { text-decoration: underline; }
+
+/* ---------- Type and allocation ---------- */
+.fin-types { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.rec-form label.fin-type { flex: 0 1 340px; align-items: flex-start; gap: 10px; height: auto; min-height: 0; margin: 0; padding: 12px 14px; border: 1px solid var(--rec-line); cursor: pointer; }
+.fin-type input { flex: none; margin-top: 3px; }
+.fin-type strong, .fin-type small { display: block; line-height: 1.6; }
+.fin-type small { color: var(--rec-muted); font-size: 12px; font-weight: 600; }
+.rec-form label.fin-type:focus-within, .rec-form label.fin-type:has(input:checked) { border-color: var(--rec-brand); }
+.rec-form label.fin-type:has(input:checked) { background: var(--rec-brand-tint); }
+#fin-allocation .select2-container--bootstrap4 .select2-selection--single { height: 40px !important; border: 1px solid var(--rec-line); border-radius: 8px; background: var(--rec-surface); }
+#fin-allocation .select2-container--bootstrap4 .select2-selection--single .select2-selection__rendered { padding-inline: 12px 30px; color: var(--rec-text); line-height: 38px; text-align: start; }
+#fin-allocation .select2-container--bootstrap4 .select2-selection__placeholder { color: var(--rec-muted); }
+#fin-allocation .select2-container--bootstrap4 .select2-selection--single .select2-selection__arrow { top: 0; right: auto; left: 8px; height: 38px; }
+#fin-allocation .select2-container--bootstrap4.select2-container--open .select2-selection,
+#fin-allocation .select2-container--bootstrap4.select2-container--focus .select2-selection { border-color: var(--rec-brand); box-shadow: 0 0 0 3px var(--rec-ring); }
+.fin-alloc { text-align: start; line-height: 1.6; }
+#fin-allocation .select2-container--bootstrap4 .select2-results__option--highlighted[aria-selected] { background: var(--rec-brand-tint); color: var(--rec-brand-strong); }
+#fin-allocation .select2-results__option[aria-disabled="true"] { opacity: .6; }
+.fin-alloc strong, .fin-alloc small, .fin-alloc em { display: block; }
+.fin-alloc small { font-size: 12px; opacity: .8; }
+.fin-alloc em { font-size: 12px; font-style: normal; font-weight: 700; }
+#fin-allocation-box[hidden] { display: none; }
 
 /* ---------- Numbers without a financier ---------- */
 .fin-orphans .fin-tabs { margin-bottom: 16px; padding-inline: 0; background: transparent; }

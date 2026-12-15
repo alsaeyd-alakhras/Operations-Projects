@@ -4,6 +4,7 @@
     $may = fn (string $ability) => $financierUser->can($ability, \App\Models\Financier::class);
     $pageConfig = [
         'archived' => $archived,
+        'types' => \App\Models\Financier::TYPES,
         'userId' => (int) $financierUser->id,
         'languageUrl' => asset('files/Arabic.json'),
         'can' => [
@@ -82,6 +83,7 @@
                         <th class="text-white text-center" data-label="الترقيم">#</th>
                         <th>@include('dashboard.records._th-filter', ['col' => 'financier_number', 'label' => 'رقم الممول', 'type' => 'list'])</th>
                         <th class="sticky">@include('dashboard.records._th-filter', ['col' => 'name', 'label' => 'اسم الممول', 'type' => 'list'])</th>
+                        <th>@include('dashboard.records._th-filter', ['col' => 'type', 'label' => 'النوع', 'type' => 'enum', 'options' => \App\Models\Financier::TYPES, 'emptyOption' => false])</th>
                         <th>@include('dashboard.records._th-filter', ['col' => 'stage', 'label' => 'المرحلة', 'type' => 'list'])</th>
                         <th>@include('dashboard.records._th-filter', ['col' => 'maneger_name', 'label' => 'المدير', 'type' => 'list'])</th>
                         <th>@include('dashboard.records._th-filter', ['col' => 'amount_ils', 'label' => 'المبلغ ش', 'type' => 'list'])</th>
@@ -99,6 +101,7 @@
                         <td class="text-white opacity-8 text-center" id="count_records" title="عدد الممولين"></td>
                         <td></td>
                         <td class="sticky text-right">المجموع</td>
+                        <td></td>
                         <td></td>
                         <td></td>
                         <td class="text-white rec-num" id="total_amount_ils"></td>

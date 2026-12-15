@@ -57,12 +57,13 @@ class RecordImporter
         ], [
             // أقصر من العمود لأن اسمها يُكتب داخل رسالة الحدث
             'organisation_name' => ['required', 'string', 'max:200'],
-            'organisation_number' => ['required', 'integer', 'min:1', 'max:999999999999'],
+            'organisation_number' => ['required', 'integer', 'min:1', 'max:'.(Financier::ASSOCIATION_FLOOR - 1)],
         ], [
             'required' => 'حقل «:attribute» مطلوب',
             'integer' => 'حقل «:attribute» يجب أن يكون رقماً صحيحاً',
             'min' => 'حقل «:attribute» يجب أن يكون أكبر من صفر',
             'max' => 'قيمة «:attribute» أكبر أو أطول من المسموح',
+            'organisation_number.max' => 'رقم الممول الخارجي أقل من '.Financier::ASSOCIATION_FLOOR.' (الأرقام الأكبر لممولي الجمعية)',
         ], ['organisation_name' => 'اسم المؤسسة', 'organisation_number' => 'رقم الممول'])->validate();
 
         $number = (string) (int) $data['organisation_number'];

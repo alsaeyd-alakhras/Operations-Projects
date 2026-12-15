@@ -28,6 +28,12 @@ return [
         'key' => env('RESEND_KEY'),
     ],
 
+    // برنامج التخصيصات (قراءة فقط). الرابط كاملاً حتى نقطة الـ API، والرمز مطابق لما في ذلك البرنامج
+    'allocations' => [
+        'url' => env('ALLOCATIONS_API_URL'),
+        'token' => env('ALLOCATIONS_API_TOKEN'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

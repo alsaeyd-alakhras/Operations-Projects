@@ -88,7 +88,7 @@
         <table class="blueTable">
             <thead>
                 <tr>
-                    <td colspan="13" style="border:0;">
+                    <td colspan="14" style="border:0;">
                         <p>
                             <span>مستشفى يافا الطبي</span> /
                             <span>مشروع إجراء عمليات جراحية وتدخلات طبية</span>
@@ -96,7 +96,7 @@
                     </td>
                 </tr>
                 <tr>
-                    <td colspan="13" align="center" style="color: #000;border:0; margin-bottom: 20px;">
+                    <td colspan="14" align="center" style="color: #000;border:0; margin-bottom: 20px;">
                         <h1>تقرير الممولين{{ $archived ? ' (الأرشيف)' : '' }}</h1>
                         @if ($filtered)
                             <span>حسب البحث والفلاتر الحالية</span>
@@ -107,6 +107,7 @@
                     <th>#</th>
                     <th>رقم الممول</th>
                     <th>الاسم</th>
+                    <th>النوع</th>
                     <th>المرحلة</th>
                     <th>اسم المدير</th>
                     <th>المبلغ ش</th>
@@ -124,6 +125,7 @@
                         <td>{{$loop->iteration}}</td>
                         <td>{{$financier->financier_number}}</td>
                         <td style="white-space: normal;">{{$financier->name}}</td>
+                        <td>{{ $financier->type_label }}</td>
                         <td>{{$financier->stage}}</td>
                         <td>{{$financier->maneger_name}}</td>
                         <td>{{ is_null($financier->amount_ils) ? '' : number_format($financier->amount_ils, 2) }}</td>
@@ -140,7 +142,7 @@
                     </tr>
                 @endforeach
                 <tr style="background: #dddddd; font-weight: bold;">
-                    <td colspan="5">المجموع (عدد الممولين: {{ $financiers->count() }})</td>
+                    <td colspan="6">المجموع (عدد الممولين: {{ $financiers->count() }})</td>
                     <td>{{ number_format($totals['amount_ils'], 2) }}</td>
                     <td style="text-align: center;">{{ $totals['number_cases'] }}</td>
                     <td style="text-align: center;">{{ $totals['registered_cases'] }}</td>

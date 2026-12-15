@@ -29,7 +29,7 @@ class RecordFormController extends Controller
     /** حقول تُقارن قيمتها كرقم عند فحص «هل تغيرت» (غيرها يُقارن كنص حتى لا يضيع صفر في أول الهوية أو الجوال). */
     private const NUMERIC_FIELDS = ['done', 'amount', 'doctor_share', 'anesthesiologists_share', 'bed', 'private', 'distributed', 'branch_id'];
 
-    public const REASON_ORGANISATION_NEEDS_NUMBER = 'اختيار «مؤسسة» يحتاج صلاحية على رقم الممول';
+    public const REASON_ORGANISATION_NEEDS_NUMBER = 'اختيار «مؤسسة» يحتاج صلاحية «تحديد رقم الممول للحالة»';
 
     public const REASON_UNKNOWN_ORGANISATION = 'اختر المؤسسة من القائمة أو أضفها';
 
@@ -69,6 +69,7 @@ class RecordFormController extends Controller
         $data = $request->only($fields);
         $this->workflow->assertNewRecordNotDone($data);
         $data = $this->workflow->newRecordAttributes($data);
+        $this->assertKnownFinancier($data['financier_number'] ?? null);
         $this->assertOrganisation($data['nomination_source'], $data['financier_number'] ?? null, $fields);
         // بلا صلاحية «تاريخ السجل» (أو بدون عمود التاريخ): تاريخ اليوم
         if (! in_array('date', $fields, true)) {
@@ -177,6 +178,7 @@ class RecordFormController extends Controller
 
         if (blank($source)) {
             $this->validateFields($changed, RecordRules::only(RecordRules::forLegacy(), array_keys($changed)));
+            $this->assertKnownFinancier($changed['financier_number'] ?? null);
 
             return;
         }
@@ -188,6 +190,8 @@ class RecordFormController extends Controller
             unset($rules['branch_id']);
         }
         $this->validateFields($effective, $rules);
+        // الرقم المتغير فقط: رقم قديم بلا ممول يبقى محفوظاً كما هو
+        $this->assertKnownFinancier($changed['financier_number'] ?? null);
 
         if (array_key_exists('nomination_source', $changed) || array_key_exists('financier_number', $changed)) {
             $this->assertOrganisation($source, $effective['financier_number'] ?? $record->financier_number, $fields);
@@ -208,6 +212,16 @@ class RecordFormController extends Controller
         }
 
         throw ValidationException::withMessages(['name' => self::REASON_HIDDEN_REQUIRED.implode('، ', array_values(Arr::only(RecordRules::attributes(), $hidden)))]);
+    }
+
+    /** رقم الممول يُختار من الموجودين فقط. الفراغ مسموح (إزالة الربط). @throws ValidationException */
+    private function assertKnownFinancier(mixed $number): void
+    {
+        if (blank($number) || (is_scalar($number) && Financier::numberExists($number))) {
+            return;
+        }
+
+        throw ValidationException::withMessages(['financier_number' => self::REASON_UNKNOWN_ORGANISATION]);
     }
 
     /** «مؤسسة» هي ممول موجود: رقمه من القائمة أو أُضيف من النموذج. @throws ValidationException */
@@ -272,13 +286,14 @@ class RecordFormController extends Controller
         ], ['management_status' => 'موافقة الإدارة', 'management_notes' => 'ملاحظات الإدارة']);
     }
 
-    /** الحقول التي يحق للمستخدم كتابتها: أعمدته المسموحة، والمالية و«تاريخ السجل» بصلاحيتيهما. */
+    /** الحقول التي يحق للمستخدم كتابتها: أعمدته المسموحة، والمالية و«تاريخ السجل» ورقم الممول بصلاحياتها. */
     private function writableFields(Request $request): array
     {
         return array_values(array_filter(self::RECORD_FIELDS, fn (string $field) =>
             $this->columnAllowed($field === 'branch_id' ? 'branch_name' : $field)
             && ($field !== 'private' || Record::showsPrivate())
-            && ($field !== 'date' || $request->user()->can('date', Record::class))));
+            && ($field !== 'date' || $request->user()->can('date', Record::class))
+            && ($field !== 'financier_number' || $this->mayAssignFinancier())));
     }
 
     private function normalizeSocialFields(Request $request): void

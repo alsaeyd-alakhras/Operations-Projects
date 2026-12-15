@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use App\Support\UploadedDocument;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * الممول هو نفسه «المؤسسة» في جهة الترشيح. الربط بالسجلات عبر financier_number (نص) بدون مفتاح خارجي.
@@ -13,6 +15,24 @@ use Illuminate\Support\Facades\DB;
 class Financier extends Model
 {
     use HasFactory;
+
+    /** من طرف الجمعية (مربوط بتخصيص في برنامج التخصيصات) أو خارجي. */
+    public const TYPE_ASSOCIATION = 'association';
+
+    public const TYPE_EXTERNAL = 'external';
+
+    public const TYPES = [
+        self::TYPE_ASSOCIATION => 'من الجمعية',
+        self::TYPE_EXTERNAL => 'خارجي',
+    ];
+
+    /** تسلسل الخارجي يبدأ من هنا. */
+    public const EXTERNAL_FIRST = 1001;
+
+    /** أرقام ممولي الجمعية (سنة + رقم الموازنة) ثمانية أرقام؛ تسلسل الخارجي يبقى تحت هذا الحد. */
+    public const ASSOCIATION_FLOOR = 10000000;
+
+    public const ATTACHMENT_DIRECTORY = 'financier-files';
 
     /** أعلام المشروع (العمود => التسمية) بترتيب عرضها. */
     public const FLAGS = [
@@ -23,7 +43,7 @@ class Financier extends Model
     ];
 
     /** العمود archive إلزامي بلا قيمة افتراضية في القاعدة الحقيقية (أُضيف يدوياً). */
-    protected $attributes = ['archive' => 0];
+    protected $attributes = ['archive' => 0, 'type' => self::TYPE_EXTERNAL];
 
     protected $fillable = [
         'financier_number',
@@ -37,16 +57,54 @@ class Financier extends Model
         'project_distribution',
         'project_archive',
         'archive',
+        'type',
+        'allocation_year',
+        'allocation_number',
     ];
 
-    /** رقم الممول المقترح: أكبر رقم في الممولين وفي السجلات معاً + 1 (خطة 1.5). */
+    /** مسار المرفق لا يخرج للواجهة؛ يُفتح من route يفحص الصلاحية. */
+    protected $hidden = ['attachment_path'];
+
+    public function isAssociation(): bool
+    {
+        return $this->type === self::TYPE_ASSOCIATION;
+    }
+
+    public function getTypeLabelAttribute(): string
+    {
+        return self::TYPES[$this->type] ?? self::TYPES[self::TYPE_EXTERNAL];
+    }
+
+    public function hasAttachment(): bool
+    {
+        return ! blank($this->attachment_path);
+    }
+
+    protected static function booted(): void
+    {
+        // حذف الممول يحذف مرفقه
+        static::deleted(function (Financier $financier) {
+            if ($financier->attachment_path) {
+                Storage::disk(UploadedDocument::DISK)->delete($financier->attachment_path);
+            }
+        });
+    }
+
+    /** رقم ممول الجمعية: السنة ثم رقم الموازنة بأربع خانات (2026 و988 => 20260988). */
+    public static function associationNumber(int $year, int $budgetNumber): string
+    {
+        return $year.str_pad((string) $budgetNumber, 4, '0', STR_PAD_LEFT);
+    }
+
+    /** الرقم المقترح للممول الخارجي: أكبر رقم تحت حد الجمعية في الممولين والسجلات + 1، ولا يقل عن 1001. */
     public static function suggestedNumber(): int
     {
         $max = fn (string $table) => (int) DB::table($table)
             ->whereRaw("financier_number REGEXP '^[0-9]+$'")
+            ->whereRaw('CAST(financier_number AS UNSIGNED) < ?', [self::ASSOCIATION_FLOOR])
             ->max(DB::raw('CAST(financier_number AS UNSIGNED)'));
 
-        return max($max('financiers'), $max('records')) + 1;
+        return max($max('financiers') + 1, $max('records') + 1, self::EXTERNAL_FIRST);
     }
 
     /** عدد السجلات المرتبطة برقم ممول، في كل الفروع والصفحات. */

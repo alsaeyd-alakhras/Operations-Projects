@@ -452,13 +452,12 @@ class RecordStagePagesTest extends TestCase
 
         $view = $this->actingAs($this->makeSuperAdmin())->get(route('records.index'))->assertOk();
         $this->assertContains('طبيب-مقترح', $view->viewData('doctors'));
-        $this->assertContains('987001', $view->viewData('financiers'));
 
         $restricted = $this->makeUser(['records.view', 'records.update'], ['column_profile_id' => $this->restrictedProfile(['operation'])->id]);
         $view = $this->actingAs($restricted)->get(route('records.index'))->assertOk();
         $this->assertSame(['اسم-مقترح'], array_values(array_intersect($view->viewData('names'), ['اسم-مقترح'])));
         $this->assertContains('عملية-مقترحة', $view->viewData('operations'));
-        foreach (['doctors', 'financiers', 'anesthesias', 'pat_ids', 'user_names'] as $list) {
+        foreach (['doctors', 'anesthesias', 'pat_ids', 'user_names'] as $list) {
             $this->assertSame([], $view->viewData($list), $list);
         }
         foreach (['طبيب-مقترح', '987001', 'تخدير-مقترح', '900000001'] as $value) {

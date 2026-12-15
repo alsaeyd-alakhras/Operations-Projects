@@ -65,6 +65,12 @@ trait RecordColumnAccess
         }
     }
 
+    /** تحديد رقم ممول الحالة: صلاحية records.financier-number، مع بقاء عمود الرقم مسموحاً. */
+    protected function mayAssignFinancier(): bool
+    {
+        return $this->columnAllowed('financier_number') && auth()->user()->can('financierNumber', Record::class);
+    }
+
     protected function denyBranchUser(Request $request): void
     {
         abort_if($request->user()->isBranchUser(), 403);

@@ -78,6 +78,8 @@ Route::group([
     Route::get('financiers/orphans', [FinancierController::class, 'orphans'])->name('financiers.orphans');
     Route::post('financiers/orphans', [FinancierController::class, 'storeOrphan'])->name('financiers.orphans.store');
     Route::get('financiers/check-number', [FinancierController::class, 'checkNumber'])->name('financiers.checkNumber');
+    Route::get('financiers/allocations', [FinancierController::class, 'allocations'])->name('financiers.allocations');
+    Route::get('financiers/{financier}/attachment', [FinancierController::class, 'attachment'])->name('financiers.attachment');
     Route::post('financiers/print', [FinancierController::class, 'print'])->name('financiers.print');
     Route::post('financiers/archive', [FinancierController::class, 'archive'])->name('financiers.archive');
 

@@ -4,6 +4,7 @@
     $formUser = auth()->user();
     $formColumns = $formUser->allowedRecordColumns();
     $formMay = fn (string $column) => ! $formUser->isBranchUser() && ($formColumns === null || in_array($column, $formColumns, true));
+    $formMayFinancier = $formMay('financier_number') && $formUser->can('financierNumber', \App\Models\Record::class);
     $formConfig = [
         'urls' => [
             'create' => route('records.create'),
@@ -22,8 +23,8 @@
         'canDate' => $formUser->can('date', \App\Models\Record::class),
         'canDoctors' => $formMay('doctor'),
         'canCheckDuplicate' => $formMay('patient_ID'),
-        'canOrganisations' => $formMay('financier_number'),
-        'canAddOrganisation' => $formMay('financier_number') && $formMay('financier'),
+        'canOrganisations' => $formMayFinancier,
+        'canAddOrganisation' => $formMayFinancier && $formMay('financier'),
     ];
 @endphp
 @push('styles')

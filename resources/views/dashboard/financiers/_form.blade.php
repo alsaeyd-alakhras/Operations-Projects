@@ -7,9 +7,50 @@
         try { document.documentElement.classList.toggle('rec-dark', localStorage.getItem('mode') === 'dark'); } catch (e) {}
     </script>
 @endpush
-@php($numberLocked = $financier->exists && $linkedCount > 0)
+@php
+    $linked = $financier->exists && $financier->isAssociation();
+    $numberLocked = $financier->exists && ($linkedCount > 0 || $linked);
+    $selectedType = $linked ? \App\Models\Financier::TYPE_ASSOCIATION : old('type', $financier->type);
+@endphp
 <div class="rec-form rec-form--page">
     <div class="rec-form__body">
+        <section class="rec-section" id="fin-allocation" data-url="{{ route('financiers.allocations', $financier->exists ? ['except' => $financier->id] : []) }}" data-exists="{{ $financier->exists ? 1 : 0 }}" data-linked="{{ $linked ? 1 : 0 }}" data-old="{{ old('allocation') }}">
+            <h6 class="rec-section__title">نوع الممول</h6>
+            @if ($linked)
+                <input type="hidden" name="type" value="{{ \App\Models\Financier::TYPE_ASSOCIATION }}">
+                <p class="fin-note">
+                    <span class="rec-chip">{{ $financier->type_label }}</span>
+                    مربوط بتخصيص رقم الموازنة {{ $financier->allocation_number }} لسنة {{ $financier->allocation_year }}. الاسم والمبلغ من برنامج التخصيصات.
+                </p>
+                <button type="button" class="fin-suggest" id="fin-allocation-refresh">تحديث الاسم والمبلغ من برنامج التخصيصات، أو تغيير التخصيص</button>
+            @else
+                <div class="fin-types">
+                    @foreach (\App\Models\Financier::TYPES as $typeKey => $typeLabel)
+                        <label class="rec-check fin-type" for="type_{{ $typeKey }}">
+                            <input type="radio" id="type_{{ $typeKey }}" name="type" value="{{ $typeKey }}" @checked($selectedType === $typeKey)>
+                            <span>
+                                <strong>{{ $typeLabel }}</strong>
+                                <small>{{ $typeKey === \App\Models\Financier::TYPE_ASSOCIATION ? 'من برنامج التخصيصات، وتتعبى بياناته تلقائياً' : 'تُدخل بياناته بنفسك' }}</small>
+                            </span>
+                        </label>
+                    @endforeach
+                </div>
+            @endif
+            <div id="fin-allocation-box" hidden>
+                <div class="row">
+                    <div class="form-group col-lg-8 mb-0">
+                        <label for="allocation">اختر التخصيص (قسم الصحة)</label>
+                        <select name="allocation" id="allocation" class="form-control" disabled>
+                            <option value=""></option>
+                        </select>
+                    </div>
+                </div>
+                <p class="fin-note" id="fin-allocation-state" role="status"></p>
+            </div>
+            @error('allocation')
+                <p class="fin-note fin-note--danger">{{ $message }}</p>
+            @enderror
+        </section>
         <section class="rec-section">
             <h6 class="rec-section__title">
                 بيانات الممول
@@ -19,7 +60,7 @@
             </h6>
             <div class="row">
                 <div class="form-group col-md-4">
-                    <x-form.input label="الاسم" :value="$financier->name" name="name" placeholder="اسم الممول" required autofocus />
+                    <x-form.input label="الاسم" :value="$financier->name" name="name" placeholder="اسم الممول" required autofocus :readonly="$linked" />
                 </div>
                 <div class="form-group col-md-4">
                     @if ($numberLocked)
@@ -28,9 +69,9 @@
                         @error('financier_number')
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror
-                        <p class="fin-note"><i class="fe fe-lock"></i> مرتبط بسجلات (عددها {{ number_format($linkedCount) }})، فلا يمكن تغيير رقمه.</p>
+                        <p class="fin-note"><i class="fe fe-lock"></i> {{ $linkedCount > 0 ? 'مرتبط بسجلات (عددها '.number_format($linkedCount).')، فلا يمكن تغيير رقمه.' : 'رقم ممول الجمعية لا يتغير.' }}</p>
                     @else
-                        <x-form.input type="number" min="1" list="financier_numbers_list" :value="$financier->financier_number" name="financier_number" label="رقم الممول" required />
+                        <x-form.input type="number" min="1" :max="\App\Models\Financier::ASSOCIATION_FLOOR - 1" list="financier_numbers_list" :value="$financier->financier_number" name="financier_number" label="رقم الممول" required />
                         <datalist id="financier_numbers_list">
                             @foreach ($orphanNumbers as $orphanNumber)
                                 <option value="{{ $orphanNumber }}">
@@ -49,12 +90,23 @@
                     <x-form.input :value="$financier->maneger_name" name="maneger_name" label="المدير" placeholder="" />
                 </div>
                 <div class="form-group col-md-4">
-                    <x-form.input type="number" step="0.01" min="0" :value="$financier->amount_ils" name="amount_ils" label="المبلغ ش" placeholder="" required />
+                    <x-form.input type="number" step="0.01" min="0" :value="$financier->amount_ils" name="amount_ils" label="المبلغ ش" placeholder="" required :readonly="$linked" />
                 </div>
                 <div class="form-group col-md-4">
                     <x-form.input type="number" min="0" :value="$financier->number_cases" name="number_cases" label="عدد الحالات" placeholder="" required />
                 </div>
             </div>
+        </section>
+        <section class="rec-section">
+            <h6 class="rec-section__title">مرفق التخصيص (اختياري)</h6>
+            @if ($financier->hasAttachment())
+                <p class="fin-note"><i class="fe fe-paperclip"></i> <a href="{{ route('financiers.attachment', $financier->id) }}" target="_blank" rel="noopener">{{ $financier->attachment_name }}</a> (رفع ملف جديد يستبدله)</p>
+            @endif
+            <input type="file" name="attachment" id="attachment" class="form-control-file" accept=".{{ implode(',.', \App\Support\UploadedDocument::EXTENSIONS) }}">
+            <p class="fin-note">PDF أو صورة أو مستند Word، حتى {{ floor(\App\Support\UploadedDocument::uploadLimit() / 1048576) }} ميجابايت.</p>
+            @error('attachment')
+                <p class="fin-note fin-note--danger">{{ $message }}</p>
+            @enderror
         </section>
         <section class="rec-section">
             <h6 class="rec-section__title">حالة المشروع</h6>

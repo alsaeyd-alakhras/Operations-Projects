@@ -4,6 +4,8 @@
     $isBranchUser = auth()->user()->isBranchUser();
     $allowedColumns = auth()->user()->allowedRecordColumns();
     $locked = fn (string $column) => $isBranchUser || ($allowedColumns !== null && ! in_array($column, $allowedColumns, true));
+    // رقم الممول بصلاحيته، ويُختار من الممولين الموجودين
+    $mayFinancier = ! $locked('financier_number') && auth()->user()->can('financierNumber', \App\Models\Record::class);
 @endphp
 <div class="rec-form__head">
     <h5 class="rec-form__title" id="recordFormTitle">السجل</h5>
@@ -192,9 +194,9 @@
                     @endforeach
                 </select>
             </div>
-            @if (! $locked('financier_number'))
-            <div class="form-group col-md-5" id="organisationBox" style="display: none;">
-                <label for="org_picker">المؤسسة</label>
+            @if ($mayFinancier)
+            <div class="form-group col-md-5" id="organisationBox">
+                <label for="org_picker">الممول / المؤسسة</label>
                 <select id="org_picker" class="form-control form-control-alternative">
                     <option value=""></option>
                 </select>
@@ -204,14 +206,9 @@
             </div>
             @endif
             <div class="form-group col-md-3">
-                <x-form.input name="financier_number" inputmode="numeric" autocomplete="off" list="financier_numbers_list" label="رقم الممول" :disabled="$locked('financier_number')" />
-                <datalist id="financier_numbers_list">
-                    @foreach ($financiers as $financier)
-                        <option value="{{$financier}}">
-                    @endforeach
-                </datalist>
+                <x-form.input name="financier_number" inputmode="numeric" autocomplete="off" label="رقم الممول" :disabled="! $mayFinancier" />
             </div>
-            @if (! $locked('financier_number') && ! $locked('financier'))
+            @if ($mayFinancier && ! $locked('financier'))
             <div class="col-12" id="orgAdd" style="display: none;">
                 <div class="rec-org-add">
                     <div class="row">

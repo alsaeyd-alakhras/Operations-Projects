@@ -27,7 +27,7 @@ class FinanciersExport extends TextSafeValueBinder implements FromArray, WithCol
         return array_merge(
             ['#', 'رقم الممول', 'الاسم', 'المرحلة', 'المدير', 'المبلغ ش', 'عدد الحالات', 'الحالات المسجلة', 'الحالات المنفذة'],
             array_values(Financier::FLAGS),
-            ['البيانات']
+            ['البيانات', 'النوع']
         );
     }
 
@@ -49,6 +49,7 @@ class FinanciersExport extends TextSafeValueBinder implements FromArray, WithCol
                 $row[] = $financier->{$flag} ? 'نعم' : 'لا';
             }
             $row[] = $financier->isIncomplete() ? 'بيانات ناقصة' : '';
+            $row[] = $financier->type_label;
 
             return $row;
         })->all();
@@ -73,7 +74,7 @@ class FinanciersExport extends TextSafeValueBinder implements FromArray, WithCol
 
     public function columnWidths(): array
     {
-        return ['A' => 6, 'B' => 13, 'C' => 32, 'D' => 18, 'E' => 22, 'F' => 15, 'G' => 13, 'H' => 16, 'I' => 16, 'J' => 15, 'K' => 15, 'L' => 15, 'M' => 15, 'N' => 15];
+        return ['A' => 6, 'B' => 13, 'C' => 32, 'D' => 18, 'E' => 22, 'F' => 15, 'G' => 13, 'H' => 16, 'I' => 16, 'J' => 15, 'K' => 15, 'L' => 15, 'M' => 15, 'N' => 15, 'O' => 13];
     }
 
     public function registerEvents(): array

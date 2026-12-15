@@ -38,6 +38,7 @@ jQuery(function ($) {
             return '<span class="fin-name">' + (data || '') + '</span>' +
                 (row.incomplete ? ' <span class="rec-chip rec-chip--amber fin-incomplete" title="أكمل المرحلة والمبلغ وعدد الحالات من التعديل">بيانات ناقصة</span>' : '');
         } }),
+        plain('type', { render: function (data) { return config.types[data] || ''; } }),
         plain('stage'),
         plain('maneger_name'),
         number('amount_ils', 2),
@@ -48,9 +49,10 @@ jQuery(function ($) {
         flag('push_project'),
         flag('project_distribution'),
         flag('project_archive'),
-        { data: 'edit', name: 'actions', orderable: false, searchable: false, className: 'rec-actions', render: function (id, type) {
+        { data: 'edit', name: 'actions', orderable: false, searchable: false, className: 'rec-actions', render: function (id, type, row) {
             if (type !== 'display') return '';
             var html = '';
+            if (row.attachment_url) html += '<a class="btn btn-sm p-1 btn-icon text-primary" href="' + row.attachment_url + '" target="_blank" rel="noopener" title="مرفق التخصيص" aria-label="مرفق التخصيص"><i class="fe fe-paperclip"></i></a>';
             if (can.printCases) html += action('fin-print', 'fe-printer', 'طباعة تقرير الممول', id);
             if (can.update) {
                 html += '<a class="btn btn-sm p-1 btn-icon text-primary edit_row" href="' + urls.edit.replace(':id', id) + '" title="تعديل" aria-label="تعديل"><i class="fe fe-edit"></i></a>';

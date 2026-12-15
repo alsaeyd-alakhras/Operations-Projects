@@ -115,7 +115,6 @@ class RecordController extends Controller
         // قوائم الاقتراحات في نافذة التعديل: للأعمدة المسموحة فقط
         $names = $this->suggestions('name');
         $pat_ids = $this->suggestions('patient_ID');
-        $financiers = $this->suggestions('financier_number');
         $operations = $this->suggestions('operation');
         $doctors = $this->suggestions('doctor');
         $anesthesias = $this->suggestions('anesthesia');
@@ -125,7 +124,7 @@ class RecordController extends Controller
         // صفحة «جديد» تبقى باسم index لأجزاء الميزات الأخرى (زر الإضافة والاستيراد)
         $page = $stage === Record::STAGE_NEW ? 'index' : $stage;
 
-        return view('dashboard.records.index', compact('page', 'stage', 'stageCounts', 'names', 'pat_ids', 'financiers', 'operations', 'doctors', 'anesthesias', 'user_names', 'years'));
+        return view('dashboard.records.index', compact('page', 'stage', 'stageCounts', 'names', 'pat_ids', 'operations', 'doctors', 'anesthesias', 'user_names', 'years'));
     }
 
     /**

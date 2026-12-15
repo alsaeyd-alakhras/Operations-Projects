@@ -7,18 +7,23 @@ use App\Http\Controllers\Concerns\RecordColumnAccess;
 use App\Models\Financier;
 use App\Models\Logs;
 use App\Models\Record;
+use App\Services\AllocationClient;
 use App\Support\ArabicText;
+use App\Support\UploadedDocument;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 use Mccarlosen\LaravelMpdf\Facades\LaravelMpdf as PDF;
+use RuntimeException;
+use Throwable;
 use Yajra\DataTables\Facades\DataTables;
 
 /** الممولين (خطة 2.7). لا يكتب أي شيء في جدول السجلات. */
@@ -26,10 +31,11 @@ class FinancierController extends Controller
 {
     use AuthorizesRequests, RecordColumnAccess;
 
-    /** مفتاح الفلتر => [تعبير SQL، النوع text|number|bool]. المفاتيح هي أسماء أعمدة الجدول. */
+    /** مفتاح الفلتر => [تعبير SQL، النوع text|number|bool|enum]. المفاتيح هي أسماء أعمدة الجدول. */
     private const FILTER_COLUMNS = [
         'financier_number' => ['financiers.financier_number', 'text'],
         'name' => ['financiers.name', 'text'],
+        'type' => ['financiers.type', 'enum'],
         'stage' => ['financiers.stage', 'text'],
         'maneger_name' => ['financiers.maneger_name', 'text'],
         'amount_ils' => ['financiers.amount_ils', 'number'],
@@ -57,6 +63,7 @@ class FinancierController extends Controller
                 ->editColumn('done_cases', fn (Financier $financier) => (int) $financier->done_cases)
                 ->addColumn('incomplete', fn (Financier $financier) => $financier->isIncomplete())
                 ->addColumn('edit', fn (Financier $financier) => $financier->id)
+                ->addColumn('attachment_url', fn (Financier $financier) => $financier->hasAttachment() ? route('financiers.attachment', $financier->id) : null)
                 ->with($this->totals($query))
                 ->make(true);
         }
@@ -73,7 +80,8 @@ class FinancierController extends Controller
         $this->authorize('view', Financier::class);
         $column = (string) $request->string('column');
         [$expression, $type] = self::FILTER_COLUMNS[$column] ?? [null, null];
-        if ($type === null || $type === 'bool') {
+        // bool و enum خياراتهما ثابتة في رأس الجدول
+        if ($type === null || $type === 'bool' || $type === 'enum') {
             return response()->json(['values' => [], 'truncated' => false]);
         }
 
@@ -185,20 +193,70 @@ class FinancierController extends Controller
         ]);
     }
 
-    public function store(Request $request)
+    public function store(Request $request, AllocationClient $allocations)
     {
         $this->authorize('create', Financier::class);
-        $data = $request->validate(
-            ['financier_number' => ['required', 'integer', 'min:1', Rule::unique('financiers', 'financier_number')]] + $this->rules(),
-            [],
-            $this->attributeNames()
-        );
+        $type = $this->requestedType($request);
+        $upload = $this->checkedAttachment($request);
+
+        if ($type === Financier::TYPE_ASSOCIATION) {
+            // الاسم والمبلغ والرقم من برنامج التخصيصات لا من الطلب
+            $data = $request->validate($this->rules(true), [], $this->attributeNames());
+            $linked = $this->allocationData($request, $allocations, null);
+            $number = Financier::associationNumber($linked['allocation_year'], $linked['allocation_number']);
+            if (Financier::numberExists($number)) {
+                throw ValidationException::withMessages(['allocation' => 'رقم الممول '.$number.' مستخدم لممول آخر.']);
+            }
+            $data = ['financier_number' => $number] + $linked + $data;
+        } else {
+            $data = $request->validate(
+                ['financier_number' => $this->externalNumberRules()] + $this->rules(),
+                $this->messages(),
+                $this->attributeNames()
+            );
+        }
 
         // الأرشفة لها مسارها وصلاحيتها: الممول الجديد غير مؤرشف دائماً
-        $financier = Financier::create($this->financierData($request, $data));
+        $financier = $this->saveWithAttachment(new Financier, ['type' => $type] + $this->financierData($request, $data), $upload);
         $this->log($request, 'create', 'تم اضافة ممول جديد [ '.$financier->name.' ]');
 
-        return redirect()->route('financiers.index')->with('success', 'تم اضافة ممول جديد بنجاح');
+        return redirect()->route('financiers.index')->with('success', 'تم اضافة ممول جديد بنجاح، رقمه '.$financier->financier_number);
+    }
+
+    /** تخصيصات قسم الصحة لقائمة الاختيار، مع الممول المربوط بكل منها. except: الممول الجاري تعديله. */
+    public function allocations(Request $request, AllocationClient $client)
+    {
+        $user = $request->user();
+        abort_unless($user->can('create', Financier::class) || $user->can('update', Financier::class), 403);
+
+        try {
+            $items = $client->all();
+        } catch (RuntimeException $exception) {
+            return response()->json(['message' => $exception->getMessage()], 503);
+        }
+
+        $except = (int) $request->input('except');
+        $linked = Financier::whereNotNull('allocation_year')
+            ->when($except, fn (Builder $query) => $query->where('id', '<>', $except))
+            ->get(['name', 'allocation_year', 'allocation_number'])
+            ->mapWithKeys(fn (Financier $financier) => [$financier->allocation_year.'-'.$financier->allocation_number => $financier->name]);
+
+        return response()->json(['allocations' => $items->map(fn (array $item) => $item + [
+            'financier_number' => Financier::associationNumber($item['year'], $item['budget_number']),
+            'linked_to' => $linked[$item['key']] ?? null,
+        ])->sortByDesc(fn (array $item) => Financier::associationNumber($item['year'], $item['budget_number']), SORT_NUMERIC)->values()]);
+    }
+
+    /** فتح مرفق التخصيص لمن يعرض الممولين. */
+    public function attachment(Financier $financier)
+    {
+        $this->authorize('view', Financier::class);
+
+        $path = (string) $financier->attachment_path;
+        $extension = UploadedDocument::storedExtension($path, Financier::ATTACHMENT_DIRECTORY);
+        abort_if($extension === null || ! Storage::disk(UploadedDocument::DISK)->exists($path), 404, 'لا يوجد مرفق لهذا الممول.');
+
+        return UploadedDocument::response($path, $extension, (string) $financier->attachment_name, 'مرفق التخصيص', 'allocation-'.$financier->id);
     }
 
     public function edit(Financier $financier)
@@ -212,22 +270,33 @@ class FinancierController extends Controller
         ]);
     }
 
-    public function update(Request $request, Financier $financier)
+    public function update(Request $request, Financier $financier, AllocationClient $allocations)
     {
         $this->authorize('update', Financier::class);
+        // ممول الجمعية يبقى كذلك؛ والخارجي يمكن ربطه بتخصيص دون تغيير رقمه ولا لمس سجلاته
+        $type = $financier->isAssociation() ? Financier::TYPE_ASSOCIATION : $this->requestedType($request);
+        $upload = $this->checkedAttachment($request);
 
-        // قواعد الرقم تطبق عند تغييره فقط
-        $numberRules = ['required'];
-        if ((string) $request->input('financier_number') !== (string) $financier->financier_number) {
-            $linked = Financier::recordsCountFor($financier->financier_number);
-            $numberRules = $linked > 0
-                ? ['required', fn ($attribute, $value, $fail) => $fail('لا يمكن تغيير رقم ممول مرتبط بسجلات (عددها '.$linked.').')]
-                : ['required', 'integer', 'min:1', Rule::unique('financiers', 'financier_number')->ignore($financier->id)];
+        if ($type === Financier::TYPE_ASSOCIATION) {
+            $data = $request->validate($this->rules(true), [], $this->attributeNames());
+            // بدون اختيار جديد يبقى الربط والاسم والمبلغ كما هي
+            if (! $financier->isAssociation() || $request->filled('allocation')) {
+                $data = $this->allocationData($request, $allocations, $financier) + $data;
+            }
+        } else {
+            // قواعد الرقم تطبق عند تغييره فقط
+            $numberRules = ['required'];
+            if ((string) $request->input('financier_number') !== (string) $financier->financier_number) {
+                $linked = Financier::recordsCountFor($financier->financier_number);
+                $numberRules = $linked > 0
+                    ? ['required', fn ($attribute, $value, $fail) => $fail('لا يمكن تغيير رقم ممول مرتبط بسجلات (عددها '.$linked.').')]
+                    : $this->externalNumberRules($financier);
+            }
+            $data = $request->validate(['financier_number' => $numberRules] + $this->rules(), $this->messages(), $this->attributeNames());
         }
-        $data = $request->validate(['financier_number' => $numberRules] + $this->rules(), [], $this->attributeNames());
 
         // archive لا يتغير هنا: تعديل ممول مؤرشف يبقيه في الأرشيف
-        $financier->update($this->financierData($request, $data));
+        $this->saveWithAttachment($financier, ['type' => $type] + $this->financierData($request, $data), $upload);
         $this->log($request, 'update', 'تم تعديل الممول [ '.$financier->name.' ]');
 
         return $this->backToTab($financier->archive)->with('success', 'تم تعديل بيانات الممول بنجاح');
@@ -434,15 +503,122 @@ class FinancierController extends Controller
 
     // ===== التحقق والحفظ =====
 
-    private function rules(): array
+    /** $association: الاسم والمبلغ لا يؤخذان من الطلب. */
+    private function rules(bool $association = false): array
     {
-        return [
+        $fromAllocation = $association ? [] : [
             'name' => ['required', 'string', 'max:255'],
+            'amount_ils' => ['required', 'numeric', 'between:-99999999.99,99999999.99'],
+        ];
+
+        return $fromAllocation + [
             'stage' => ['required', 'string', 'max:255'],
             'maneger_name' => ['nullable', 'string', 'max:255'],
-            'amount_ils' => ['required', 'numeric', 'between:-99999999.99,99999999.99'],
             'number_cases' => ['required', 'integer', 'between:-2147483648,2147483647'],
         ] + array_fill_keys(array_keys(Financier::FLAGS), ['nullable', 'in:on']);
+    }
+
+    private function externalNumberRules(?Financier $financier = null): array
+    {
+        return ['required', 'integer', 'min:1', 'max:'.(Financier::ASSOCIATION_FLOOR - 1), Rule::unique('financiers', 'financier_number')->ignore($financier?->id)];
+    }
+
+    private function messages(): array
+    {
+        return ['financier_number.max' => 'رقم الممول الخارجي أقل من 8 خانات (الأرقام الأطول لممولي الجمعية).'];
+    }
+
+    private function requestedType(Request $request): string
+    {
+        $request->validate(['type' => ['nullable', Rule::in(array_keys(Financier::TYPES))]]);
+
+        return $request->input('type') ?: Financier::TYPE_EXTERNAL;
+    }
+
+    /**
+     * التخصيص المختار كما يعيده برنامج التخصيصات الآن: السنة ورقم الموازنة والاسم والمبلغ الصافي.
+     *
+     * @throws ValidationException
+     */
+    private function allocationData(Request $request, AllocationClient $client, ?Financier $financier): array
+    {
+        $fail = fn (string $message) => throw ValidationException::withMessages(['allocation' => $message]);
+        $key = (string) $request->input('allocation');
+        if (! preg_match('/\A\d{4}-\d{1,9}\z/', $key)) {
+            $fail('اختر التخصيص من القائمة.');
+        }
+
+        try {
+            $matches = $client->all()->where('key', $key)->values();
+        } catch (RuntimeException $exception) {
+            $fail($exception->getMessage());
+        }
+        if ($matches->isEmpty()) {
+            $fail('التخصيص المختار غير موجود في برنامج التخصيصات.');
+        }
+        if ($matches->count() > 1) {
+            $fail('لهذا الرقم أكثر من مؤسسة في برنامج التخصيصات، صححه هناك ثم أعد الاختيار.');
+        }
+        $item = $matches[0];
+        $other = Financier::where('allocation_year', $item['year'])->where('allocation_number', $item['budget_number'])
+            ->when($financier, fn (Builder $query) => $query->where('id', '<>', $financier->id))
+            ->first();
+        if ($other) {
+            $fail('هذا التخصيص مربوط بالممول «'.$other->name.'» رقم '.$other->financier_number.'.');
+        }
+        if (abs($item['amount_ils']) > 99999999.99) {
+            $fail('مبلغ التخصيص أكبر من المسموح.');
+        }
+
+        return [
+            'allocation_year' => $item['year'],
+            'allocation_number' => $item['budget_number'],
+            'name' => $item['organization_name'],
+            'amount_ils' => $item['amount_ils'],
+        ];
+    }
+
+    /** يفحص المرفق (إن أُرسل) قبل أي حفظ. يرجع [الملف، امتداده] أو null. */
+    private function checkedAttachment(Request $request): ?array
+    {
+        if ($request->file('attachment') === null) {
+            return null;
+        }
+        $file = UploadedDocument::file($request, 'attachment');
+
+        return [$file, UploadedDocument::verifiedExtension($file, 'attachment')];
+    }
+
+    /** يحفظ الممول، ومعه المرفق الجديد إن وجد (ويحذف السابق بعد نجاح الحفظ). */
+    private function saveWithAttachment(Financier $financier, array $data, ?array $upload): Financier
+    {
+        $old = $financier->attachment_path;
+        $path = null;
+        if ($upload) {
+            [$file, $extension] = $upload;
+            UploadedDocument::denyDirectWebAccess(Financier::ATTACHMENT_DIRECTORY);
+            $path = $file->storeAs(Financier::ATTACHMENT_DIRECTORY, Str::random(40).'.'.$extension, UploadedDocument::DISK);
+            abort_unless($path, 500, 'تعذر حفظ الملف على السيرفر.');
+            $financier->forceFill([
+                'attachment_path' => $path,
+                'attachment_name' => mb_substr(UploadedDocument::safeName($file->getClientOriginalName(), $extension, 'مرفق التخصيص'), 0, 255),
+            ]);
+        }
+
+        try {
+            $financier->fill($data)->save();
+        } catch (Throwable $exception) {
+            if ($path) {
+                Storage::disk(UploadedDocument::DISK)->delete($path);
+            }
+
+            throw $exception;
+        }
+        if ($path && $old) {
+            Storage::disk(UploadedDocument::DISK)->delete($old);
+        }
+
+        return $financier;
     }
 
     private function attributeNames(): array
@@ -450,6 +626,8 @@ class FinancierController extends Controller
         return [
             'financier_number' => 'رقم الممول',
             'name' => 'الاسم',
+            'type' => 'نوع الممول',
+            'attachment' => 'مرفق التخصيص',
             'stage' => 'المرحلة',
             'maneger_name' => 'المدير',
             'amount_ils' => 'المبلغ',

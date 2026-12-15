@@ -184,7 +184,7 @@ class RecordReviewFixesTest extends TestCase
 
     public function test_a_long_organisation_name_is_saved_and_its_log_trimmed(): void
     {
-        $user = $this->makeUser(['records.create']);
+        $user = $this->makeUser(['records.create', 'records.financier-number']);
         $name = str_repeat('م', 250);
 
         $this->ajaxAs($user)->post(route('records.organisations.store'), ['name' => $name, 'financier_number' => '987651'])->assertCreated();
@@ -197,7 +197,7 @@ class RecordReviewFixesTest extends TestCase
         Financier::create(['financier_number' => '1', 'name' => 'مؤرشفة', 'archive' => 1]);
         Financier::create(['financier_number' => '987652', 'name' => 'فعالة', 'archive' => 0]);
 
-        $archived = $this->ajaxAs($this->makeUser(['records.create']))->get(route('records.organisations.index'))->assertOk()->json('organisations.*.archived');
+        $archived = $this->ajaxAs($this->makeUser(['records.create', 'records.financier-number']))->get(route('records.organisations.index'))->assertOk()->json('organisations.*.archived');
 
         $this->assertSame([false, true], array_values(array_unique($archived, SORT_REGULAR)));
     }

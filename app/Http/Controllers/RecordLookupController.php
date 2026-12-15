@@ -107,7 +107,8 @@ class RecordLookupController extends Controller
         }
         $data = Validator::make($request->all(), [
             'name' => ['required', 'string', 'max:255'],
-            'financier_number' => ['required', 'integer', 'min:1', 'max:999999999999'],
+            // ما يُضاف من النموذج ممول خارجي: رقمه تحت حد أرقام الجمعية
+            'financier_number' => ['required', 'integer', 'min:1', 'max:'.(Financier::ASSOCIATION_FLOOR - 1)],
             'confirmed' => ['nullable', 'boolean'],
         ], [
             'required' => 'حقل «:attribute» مطلوب',
@@ -115,6 +116,7 @@ class RecordLookupController extends Controller
             'min' => 'حقل «:attribute» يجب أن يكون أكبر من صفر',
             'max' => 'قيمة «:attribute» أكبر أو أطول من المسموح',
             'string' => 'حقل «:attribute» يجب أن يكون نصاً',
+            'financier_number.max' => 'رقم الممول الخارجي أقل من '.Financier::ASSOCIATION_FLOOR.' (الأرقام الأكبر لممولي الجمعية)',
         ], ['name' => 'اسم المؤسسة', 'financier_number' => 'رقم الممول'])->validate();
         $number = (string) (int) $data['financier_number'];
 
@@ -182,6 +184,6 @@ class RecordLookupController extends Controller
     {
         $this->authorizeForm($request);
         $this->denyBranchUser($request);
-        abort_unless($this->columnAllowed('financier_number'), 403);
+        abort_unless($this->mayAssignFinancier(), 403);
     }
 }

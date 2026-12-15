@@ -3,7 +3,7 @@
         <div class="adm-head">
             <h2 class="adm-title page-title">تعديل بيانات ممول  : {{$financier->name}}</h2>
         </div>
-        <form action="{{route('financiers.update',$financier->id)}}" method="post">
+        <form action="{{route('financiers.update',$financier->id)}}" method="post" enctype="multipart/form-data">
             @csrf
             @method('put')
             @include("dashboard.financiers._form")
