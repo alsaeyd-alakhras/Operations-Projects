@@ -24,8 +24,10 @@
             var $table = $(selectors.table || '#records-table');
             var range = $.extend({ from: 'from_age', to: 'to_age' }, config.range || {});
             var totalKeys = config.totals || ['amount', 'doctor_share', 'anesthesiologists_share', 'bed', 'private'];
+            // defaultYear: قيمة اختيار السنة التي يبدأ بها الجدول ويرجع إليها «مسح الفلاتر»
+            var defaultYear = config.defaultYear || 'all';
             function newState() {
-                var s = { year: 'all', q: '', filters: {}, from_date: '', to_date: '' };
+                var s = { year: defaultYear, q: '', filters: {}, from_date: '', to_date: '' };
                 s[range.from] = ''; s[range.to] = '';
                 return s;
             }
@@ -64,7 +66,7 @@
                 $('.btn-filter[data-col]').each(function () {
                     $(this).removeClass('btn-secondary').toggleClass('btn-success', active($(this).data('col')));
                 });
-                $('.records-search-active').toggleClass('d-none', state.year === 'all' && !state.q);
+                $('.records-search-active').toggleClass('d-none', state.year === defaultYear && !state.q);
             }
             function close($menu) {
                 $menu.closest('.dropdown').find('[data-toggle="dropdown"]').dropdown('toggle');
@@ -74,7 +76,7 @@
             function reloadLast() { jumpToLast = openLast; table.ajax.reload(null, true); announce(); }
             function reset() {
                 state = newState();
-                $('#records-year').val('all'); $('#records-q').val('');
+                $('#records-year').val(defaultYear); $('#records-q').val('');
                 $('.filterDropdownMenu').each(function () { resetMenu($(this)); });
                 updateIndicators(); reloadLast();
             }
@@ -86,8 +88,10 @@
                     value = String(value);
                     if (seen[value]) return;
                     seen[value] = true; count++;
-                    var shown = value.length > 120 ? value.substring(0, 120) + '…' : value;
-                    html.push('<label title="' + attr(value.length > 120 ? value.substring(0, 600) : value) + '"><input type="checkbox" value="' + attr(value) + '"' + (selectAll || chosen[value] ? ' checked' : '') + '> <span>' + attr(shown) + '</span></label>');
+                    // optionLabel: نص العرض فقط، والقيمة المرسلة للسيرفر تبقى كما هي
+                    var label = config.optionLabel ? String(config.optionLabel(String($menu.data('col')), value)) : value;
+                    var shown = label.length > 120 ? label.substring(0, 120) + '…' : label;
+                    html.push('<label title="' + attr(label.length > 120 ? label.substring(0, 600) : label) + '"><input type="checkbox" value="' + attr(value) + '"' + (selectAll || chosen[value] ? ' checked' : '') + '> <span>' + attr(shown) + '</span></label>');
                 });
                 $menu.find('.rec-filter-options').html(html.join(''));
                 $menu.data('rec-total', count).data('rec-truncated', !!truncated);
@@ -287,7 +291,7 @@
                     else delete state.filters[col];
                     resetMenu($menu); updateIndicators(); reloadLast(); close($menu);
                 })
-                .on('click.recfilter', '#records-search-apply', function () { state.year = $('#records-year').val() || 'all'; state.q = $.trim($('#records-q').val()); updateIndicators(); reloadLast(); close($('.records-search-menu')); })
+                .on('click.recfilter', '#records-search-apply', function () { state.year = $('#records-year').val() || defaultYear; state.q = $.trim($('#records-q').val()); updateIndicators(); reloadLast(); close($('.records-search-menu')); })
                 .on('keydown.recfilter', '#records-q', function (event) { if (event.key === 'Enter') { event.preventDefault(); $('#records-search-apply').trigger('click'); } })
                 .on('click.recfilter', '#records-search-reset', reset)
                 .on('click.recfilter', '#refreshData', function () { table.ajax.reload(null, false); })
@@ -308,6 +312,15 @@
                     if (isExcel) $form.trigger('submit'); else $('#printReport').modal('show');
                 });
             updateIndicators();
+            // لحقول البحث خارج رؤوس الأعمدة: نفس حالة الفلاتر، فيسري عليها التصدير والطباعة والمؤشرات
+            RecordsTable.getState = function () { return $.extend(true, {}, state); };
+            // filter = null يزيل فلتر العمود
+            RecordsTable.setFilter = function (col, filter) {
+                if (!filter && !state.filters[col]) return;
+                if (filter) state.filters[col] = filter; else delete state.filters[col];
+                resetMenu($('.filterDropdownMenu').filter(function () { return String($(this).data('col')) === col; }));
+                updateIndicators(); reloadLast();
+            };
             RecordsTable.table = table;
             return table;
         }

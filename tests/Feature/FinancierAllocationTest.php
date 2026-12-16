@@ -46,17 +46,17 @@ class FinancierAllocationTest extends TestCase
         $this->actingAs($this->makeUser(['financiers.view']))->getJson(route('financiers.allocations'))->assertForbidden();
     }
 
-    public function test_an_association_financier_takes_number_name_and_amount_from_the_api(): void
+    public function test_an_association_financier_takes_its_number_from_the_api_and_keeps_the_typed_name_and_amount(): void
     {
         $this->fakeApi([$this->item(988, 'مؤسسة الصحة', 5320.75)]);
 
         $this->actingAs($this->admin)->post(route('financiers.store'), $this->form([
             'type' => 'association', 'allocation' => '2026-988',
-            'financier_number' => '5', 'name' => 'اسم مزور', 'amount_ils' => 1,
-        ]))->assertSessionHasNoErrors();
+            'financier_number' => '5', 'name' => 'اسم معدل', 'amount_ils' => 1,
+        ]))->assertSessionHasNoErrors()->assertSessionHas('success', 'تم اضافة ممول جديد بنجاح، رقمه 988 · 2026');
 
         $this->assertDatabaseHas('financiers', [
-            'financier_number' => '20260988', 'name' => 'مؤسسة الصحة', 'amount_ils' => 5320.75,
+            'financier_number' => '20260988', 'name' => 'اسم معدل', 'amount_ils' => 1,
             'type' => 'association', 'allocation_year' => 2026, 'allocation_number' => 988, 'stage' => 'أولى',
         ]);
     }
@@ -111,28 +111,83 @@ class FinancierAllocationTest extends TestCase
         $before = DB::table('records')->get()->toJson();
 
         $this->actingAs($this->admin)->put(route('financiers.update', $financier->id), $this->form([
-            'type' => 'association', 'allocation' => '2026-988', 'financier_number' => '20260988',
+            'type' => 'association', 'allocation' => '2026-988', 'financier_number' => '20260988', 'name' => 'اسم التخصيص', 'amount_ils' => 900,
         ]))->assertSessionHasNoErrors();
 
         $this->assertDatabaseHas('financiers', ['id' => $financier->id, 'financier_number' => '9', 'type' => 'association', 'name' => 'اسم التخصيص', 'amount_ils' => 900, 'allocation_number' => 988]);
         $this->assertSame($before, DB::table('records')->get()->toJson());
     }
 
-    public function test_a_linked_financier_stays_linked_and_changes_only_through_the_api(): void
+    public function test_a_linked_financier_keeps_its_number_while_name_and_amount_are_editable(): void
     {
         $financier = Financier::create(['financier_number' => '20260988', 'name' => 'من التخصيص', 'stage' => 'أولى', 'amount_ils' => 900, 'number_cases' => 1, 'type' => 'association', 'allocation_year' => 2026, 'allocation_number' => 988]);
 
-        // تعديل عادي (بدون اتصال بالبرنامج): النوع والاسم والمبلغ والرقم ثابتة
+        // حفظ بدون اختيار (وبدون اتصال بالبرنامج): النوع والرقم ثابتان، والاسم والمبلغ من النموذج
         $this->actingAs($this->admin)->put(route('financiers.update', $financier->id), $this->form([
-            'type' => 'external', 'financier_number' => '5', 'name' => 'مزور', 'amount_ils' => 1, 'stage' => 'ثانية',
+            'type' => 'external', 'financier_number' => '5', 'name' => 'اسم المستخدم', 'amount_ils' => 750, 'stage' => 'ثانية',
         ]))->assertSessionHasNoErrors();
-        $this->assertDatabaseHas('financiers', ['id' => $financier->id, 'financier_number' => '20260988', 'type' => 'association', 'name' => 'من التخصيص', 'amount_ils' => 900, 'stage' => 'ثانية']);
+        $this->assertDatabaseHas('financiers', ['id' => $financier->id, 'financier_number' => '20260988', 'type' => 'association', 'name' => 'اسم المستخدم', 'amount_ils' => 750, 'stage' => 'ثانية', 'allocation_number' => 988]);
+        Http::assertNothingSent();
 
-        $this->fakeApi([$this->item(988, 'الاسم بعد التحديث', 1200)]);
-        $this->put(route('financiers.update', $financier->id), $this->form(['type' => 'association', 'allocation' => '2026-988']))->assertSessionHasNoErrors();
-        $this->assertDatabaseHas('financiers', ['id' => $financier->id, 'name' => 'الاسم بعد التحديث', 'amount_ils' => 1200]);
+        $this->put(route('financiers.update', $financier->id), $this->form(['name' => '', 'amount_ils' => '']))
+            ->assertSessionHasErrors(['name', 'amount_ils']);
 
-        $this->get(route('financiers.edit', $financier->id))->assertOk()->assertSee('مربوط بتخصيص');
+        // لا يُبدل بتخصيص آخر، وإعادة اختيار التخصيص نفسه تحدّث الاسم والمبلغ
+        $this->fakeApi([$this->item(1200, 'آخر', 5), $this->item(988, 'المحدث', 800)]);
+        $this->put(route('financiers.update', $financier->id), $this->form(['type' => 'association', 'allocation' => '2026-1200', 'name' => 'آخر', 'amount_ils' => 5]))
+            ->assertSessionHasErrors('allocation');
+        $this->assertDatabaseHas('financiers', ['id' => $financier->id, 'allocation_number' => 988, 'name' => 'اسم المستخدم']);
+        $this->put(route('financiers.update', $financier->id), $this->form(['type' => 'association', 'allocation' => '2026-988', 'name' => 'المحدث', 'amount_ils' => 800]))->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('financiers', ['id' => $financier->id, 'financier_number' => '20260988', 'allocation_number' => 988, 'name' => 'المحدث']);
+
+        $this->get(route('financiers.edit', $financier->id))->assertOk()->assertSee('مربوط بتخصيص')
+            ->assertSee('name="financier_number" value="20260988"', false)->assertSee('value="988" readonly', false)->assertSee('سنة التخصيص 2026');
+    }
+
+    public function test_an_old_allocations_program_is_filtered_and_capped_here(): void
+    {
+        // يتجاهل q و limit و budget_number ولا يرسل meta
+        $items = [$this->item(5, 'مؤسسة الإغاثة'), $this->item(5, 'مؤسسة أخرى')];
+        foreach (range(1000, 1149) as $number) {
+            $items[] = ['date' => '2026-05-01'] + $this->item($number);
+        }
+        $this->fakeApi($items);
+
+        $json = $this->actingAs($this->admin)->getJson(route('financiers.allocations'))->assertOk()->json();
+        $this->assertCount(AllocationClient::LIMIT, $json['allocations']);
+        $this->assertTrue($json['truncated']);
+        $this->assertSame(['2026-1149', '2026-1050'], [$json['allocations'][0]['key'], $json['allocations'][99]['key']]);
+
+        // البحث بتوحيد الحروف؛ والشريك المستبعد بالبحث لا يلغي علامة التكرار
+        $json = $this->getJson(route('financiers.allocations', ['q' => 'الاغاثه']))->assertOk()->json();
+        $this->assertSame([['2026-5', true]], array_map(fn ($item) => [$item['key'], $item['ambiguous']], $json['allocations']));
+        $this->assertFalse($json['truncated']);
+        $this->assertSame(['2026-1100'], array_column($this->getJson(route('financiers.allocations', ['q' => '١١٠٠']))->json('allocations'), 'key'));
+
+        // الحفظ يبحث عن التخصيص نفسه ولو كان خارج أحدث 100
+        $this->post(route('financiers.store'), $this->form(['type' => 'association', 'allocation' => '2026-1000']))->assertSessionHasNoErrors();
+        $this->post(route('financiers.store'), $this->form(['type' => 'association', 'allocation' => '2026-5']))->assertSessionHasErrors('allocation');
+        $this->assertDatabaseHas('financiers', ['financier_number' => '20261000']);
+    }
+
+    public function test_the_search_and_exact_lookup_are_sent_to_the_allocations_program(): void
+    {
+        Http::fake(['allocations.test/*' => Http::response([
+            'data' => [$this->item(7) + ['ambiguous' => true]],
+            'meta' => ['total' => 300, 'truncated' => true],
+        ])]);
+
+        $json = $this->actingAs($this->admin)->getJson(route('financiers.allocations', ['q' => 'صحة']))->assertOk()->json();
+        $this->assertSame([true, true], [$json['truncated'], $json['allocations'][0]['ambiguous']]);
+        Http::assertSent(fn ($request) => $request['q'] === 'صحة' && (int) $request['limit'] === 100);
+
+        // علامة التكرار من البرنامج تمنع الربط ولو وصل عنصر واحد
+        $this->post(route('financiers.store'), $this->form(['type' => 'association', 'allocation' => '2026-7']))->assertSessionHasErrors('allocation');
+        Http::assertSent(fn ($request) => (int) ($request['year'] ?? 0) === 2026 && (int) ($request['budget_number'] ?? 0) === 7);
+
+        $this->assertSame(['2026-7'], array_column($this->getJson(route('financiers.allocations', ['key' => '2026-7']))->json('allocations'), 'key'));
+        $this->getJson(route('financiers.allocations', ['key' => 'x']))->assertStatus(422);
+        $this->assertSame(0, Financier::count());
     }
 
     public function test_the_attachment_is_private_replaced_and_deleted_with_the_financier(): void

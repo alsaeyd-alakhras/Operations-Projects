@@ -19,49 +19,63 @@ use PhpOffice\PhpSpreadsheet\Style\Fill;
 /** الممولون المطابقون للفلتر الحالي، وآخر سطر مجاميعهم. */
 class FinanciersExport extends TextSafeValueBinder implements FromArray, WithColumnWidths, WithCustomValueBinder, WithEvents, WithHeadings, WithTitle
 {
-    /** @param  Collection<int, Financier>  $financiers  مع registered_cases و done_cases */
-    public function __construct(protected Collection $financiers) {}
+    /**
+     * @param  Collection<int, Financier>  $financiers  مع registered_cases و done_cases (و cost_total و remaining)
+     * @param  bool  $showsCosts  عمودا التكاليف والمتبقي لمن يرى أموال السجلات فقط
+     */
+    public function __construct(protected Collection $financiers, protected bool $showsCosts = false) {}
+
+    /**
+     * أعمدة الملف بترتيبها: [العنوان، العرض، قيمة الصف، قيمة سطر المجموع، مبلغ مالي؟].
+     *
+     * @return list<array{0: string, 1: int, 2: callable, 3: mixed, 4?: bool}>
+     */
+    private function columns(): array
+    {
+        $amount = fn (string $key) => fn (Financier $financier) => $financier->{$key} === null ? null : (float) $financier->{$key};
+        $count = fn (string $key) => fn (Financier $financier) => (int) $financier->{$key};
+        $sum = fn (string $key) => (float) $this->financiers->sum($key);
+        $costs = $this->showsCosts ? [
+            ['التكاليف ش', 15, $amount('cost_total'), $sum('cost_total'), true],
+            ['المتبقي ش', 15, $amount('remaining'), $sum('remaining'), true],
+        ] : [];
+
+        $columns = [
+            ['#', 6, fn (Financier $financier, int $index) => $index + 1, null],
+            ['رقم الممول', 13, fn (Financier $financier) => Financier::numberParts($financier->financier_number)['number'], null],
+            ['سنة التخصيص', 14, fn (Financier $financier) => Financier::numberParts($financier->financier_number)['year'], null],
+            ['الاسم', 32, fn (Financier $financier) => $financier->name, 'المجموع'],
+            ['المرحلة', 18, fn (Financier $financier) => $financier->stage, null],
+            ['المدير', 22, fn (Financier $financier) => $financier->maneger_name, null],
+            ['المبلغ ش', 15, $amount('amount_ils'), $sum('amount_ils'), true],
+            ...$costs,
+            ['عدد الحالات', 13, fn (Financier $financier) => $financier->number_cases === null ? null : (int) $financier->number_cases, (int) $this->financiers->sum('number_cases')],
+            ['الحالات المسجلة', 16, $count('registered_cases'), (int) $this->financiers->sum('registered_cases')],
+            ['الحالات المنفذة', 16, $count('done_cases'), (int) $this->financiers->sum('done_cases')],
+        ];
+        foreach (Financier::FLAGS as $flag => $label) {
+            $columns[] = [$label, 15, fn (Financier $financier) => $financier->{$flag} ? 'نعم' : 'لا', null];
+        }
+        $columns[] = ['البيانات', 15, fn (Financier $financier) => $financier->isIncomplete() ? 'بيانات ناقصة' : '', null];
+        $columns[] = ['النوع', 13, fn (Financier $financier) => $financier->type_label, null];
+
+        return $columns;
+    }
 
     public function headings(): array
     {
-        return array_merge(
-            ['#', 'رقم الممول', 'الاسم', 'المرحلة', 'المدير', 'المبلغ ش', 'عدد الحالات', 'الحالات المسجلة', 'الحالات المنفذة'],
-            array_values(Financier::FLAGS),
-            ['البيانات', 'النوع']
-        );
+        return array_column($this->columns(), 0);
     }
 
     public function array(): array
     {
-        $rows = $this->financiers->values()->map(function (Financier $financier, int $index) {
-            $row = [
-                $index + 1,
-                $financier->financier_number,
-                $financier->name,
-                $financier->stage,
-                $financier->maneger_name,
-                is_null($financier->amount_ils) ? null : (float) $financier->amount_ils,
-                is_null($financier->number_cases) ? null : (int) $financier->number_cases,
-                (int) $financier->registered_cases,
-                (int) $financier->done_cases,
-            ];
-            foreach (array_keys(Financier::FLAGS) as $flag) {
-                $row[] = $financier->{$flag} ? 'نعم' : 'لا';
-            }
-            $row[] = $financier->isIncomplete() ? 'بيانات ناقصة' : '';
-            $row[] = $financier->type_label;
-
-            return $row;
-        })->all();
+        $columns = $this->columns();
+        $rows = $this->financiers->values()->map(
+            fn (Financier $financier, int $index) => array_map(fn (array $column) => $column[2]($financier, $index), $columns)
+        )->all();
 
         if ($rows !== []) {
-            $rows[] = [
-                null, null, 'المجموع', null, null,
-                (float) $this->financiers->sum('amount_ils'),
-                (int) $this->financiers->sum('number_cases'),
-                (int) $this->financiers->sum('registered_cases'),
-                (int) $this->financiers->sum('done_cases'),
-            ];
+            $rows[] = array_column($columns, 3);
         }
 
         return $rows;
@@ -74,7 +88,12 @@ class FinanciersExport extends TextSafeValueBinder implements FromArray, WithCol
 
     public function columnWidths(): array
     {
-        return ['A' => 6, 'B' => 13, 'C' => 32, 'D' => 18, 'E' => 22, 'F' => 15, 'G' => 13, 'H' => 16, 'I' => 16, 'J' => 15, 'K' => 15, 'L' => 15, 'M' => 15, 'N' => 15, 'O' => 13];
+        $widths = [];
+        foreach ($this->columns() as $index => $column) {
+            $widths[Coordinate::stringFromColumnIndex($index + 1)] = $column[1];
+        }
+
+        return $widths;
     }
 
     public function registerEvents(): array
@@ -102,7 +121,12 @@ class FinanciersExport extends TextSafeValueBinder implements FromArray, WithCol
                     ->setBorderStyle(Border::BORDER_THIN)->getColor()->setRGB('BFBFBF');
 
                 if ($count > 0) {
-                    $sheet->getStyle("F2:F{$lastRow}")->getNumberFormat()->setFormatCode('#,##0.00');
+                    foreach ($this->columns() as $index => $column) {
+                        if ($column[4] ?? false) {
+                            $letter = Coordinate::stringFromColumnIndex($index + 1);
+                            $sheet->getStyle("{$letter}2:{$letter}{$lastRow}")->getNumberFormat()->setFormatCode('#,##0.00;[Red]-#,##0.00');
+                        }
+                    }
                     $sheet->getStyle("A{$lastRow}:{$lastColumn}{$lastRow}")->applyFromArray([
                         'font' => ['bold' => true],
                         'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'EAF1F8']],

@@ -65,6 +65,41 @@ class Financier extends Model
     /** مسار المرفق لا يخرج للواجهة؛ يُفتح من route يفحص الصلاحية. */
     protected $hidden = ['attachment_path'];
 
+    /**
+     * رقم ممول الجمعية مخزّن «سنة + رقم الموازنة» (مفتاح الربط بالسجلات ولا يتغير)،
+     * ويُعرض للمستخدم برقم الموازنة وحده مع السنة بجانبه.
+     *
+     * @return array{number: string, year: int|null}
+     */
+    public static function numberParts(int|string|null $number): array
+    {
+        $number = trim((string) $number);
+        if (preg_match('/\A(20\d{2})(\d{4,})\z/', $number, $matches) && (int) $number >= self::ASSOCIATION_FLOOR) {
+            return ['number' => (string) (int) $matches[2], 'year' => (int) $matches[1]];
+        }
+
+        return ['number' => $number, 'year' => null];
+    }
+
+    /** رقم الممول كما يُعرض في النص: «988 (2026)» لممول الجمعية، وغيره كما هو. */
+    public static function displayNumber(int|string|null $number): string
+    {
+        $parts = self::numberParts($number);
+
+        return $parts['year'] === null ? $parts['number'] : $parts['number'].' · '.$parts['year'];
+    }
+
+    /**
+     * نفس displayNumber بلغة SQL، حتى يطابق الفلتر والبحث ما يراه المستخدم.
+     * $column اسم عمود مكتوب في الكود، وليس قادماً من الطلب.
+     */
+    public static function displayNumberSql(string $column = 'financiers.financier_number'): string
+    {
+        return "(CASE WHEN {$column} REGEXP '^20[0-9]{6,}$'"
+            ." THEN CONCAT(CAST(SUBSTRING({$column}, 5) AS UNSIGNED), ' · ', LEFT({$column}, 4))"
+            ." ELSE {$column} END)";
+    }
+
     public function isAssociation(): bool
     {
         return $this->type === self::TYPE_ASSOCIATION;
@@ -127,17 +162,19 @@ class Financier extends Model
     /** ممول أُضيف برقم واسم فقط (من نموذج الحالة أو من أرقام السجلات) ولم تُستكمل بياناته. */
     public function isIncomplete(): bool
     {
-        return blank($this->stage) || is_null($this->amount_ils) || is_null($this->number_cases);
+        return blank($this->stage) || is_null($this->amount_ils);
     }
 
     /**
-     * عدد الحالات المسجلة والمنفذة لكل رقم ممول (قراءة فقط؛ قيد الفرع يسري على المستخدم الحالي).
-     * الأعمدة: financier_number, registered, done_count.
+     * عدد الحالات المسجلة والمنفذة وتكلفتها لكل رقم ممول (قراءة فقط؛ قيد الفرع يسري على المستخدم الحالي).
+     * cost_total: مجموع تكلفة كل الحالات عدا التي في مرحلة «تم الرفض».
+     * الأعمدة: financier_number, registered, done_count, cost_total.
      */
     public static function caseCounts(): Builder
     {
         return Record::query()
             ->selectRaw('records.financier_number, COUNT(*) as registered, SUM(CASE WHEN records.done = 1 THEN 1 ELSE 0 END) as done_count')
+            ->selectRaw('SUM(CASE WHEN '.Record::stageSql().' <> ? THEN COALESCE(records.amount, 0) ELSE 0 END) as cost_total', [Record::STAGE_REJECTED])
             ->whereNotNull('records.financier_number')
             ->groupBy('records.financier_number');
     }

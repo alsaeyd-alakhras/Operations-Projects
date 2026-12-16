@@ -89,13 +89,15 @@ class RecordStagePagesTest extends TestCase
 
     public function test_tabs_show_every_page_with_its_count_and_hide_the_archive_from_those_who_cannot_open_it(): void
     {
+        // الأعداد هنا على كل السنوات؛ حد العرض الافتراضي مختبر في RecordRecentViewTest
+        config(['records.default_from_year' => 0]);
         $this->oneRecordPerStage();
         $counts = Record::stageCounts();
         $counts['all'] = array_sum($counts);
 
         $html = $this->actingAs($this->makeSuperAdmin())->get(route('records.nomination'))->assertOk()->getContent();
         $tabs = $this->tabs($html);
-        $this->assertSame(array_keys(Record::PAGE_LABELS), array_keys($tabs));
+        $this->assertSame(Record::TAB_ORDER, array_keys($tabs));
         foreach ($tabs as $stage => $count) {
             $this->assertSame($counts[$stage], $count, $stage);
         }
@@ -110,6 +112,8 @@ class RecordStagePagesTest extends TestCase
 
     public function test_a_branch_user_never_sees_other_branches_rows_or_counts(): void
     {
+        // سجلات قديمة التاريخ لفحص قيد الفرع، فبدون حد العرض الافتراضي
+        config(['records.default_from_year' => 0]);
         $mine = $this->branch();
         $other = $this->branch();
         $own = $this->oneRecordPerStage($mine->id, ['name' => 'حالة فرعي', 'date' => '2001-05-05']);

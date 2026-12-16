@@ -292,10 +292,11 @@ class RecordsExport extends TextSafeValueBinder implements FromArray, WithHeadin
             case 'patient_ID':
             case 'phone_number1':
             case 'phone_number2':
-            case 'financier_number':
                 $v = $get($key);
 
                 return $v === null ? '' : (string) $v;
+            case 'financier_number':
+                return \App\Models\Financier::displayNumber($get($key));
             default:
                 return $get($key);
         }

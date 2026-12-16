@@ -88,7 +88,7 @@
         <table class="blueTable">
             <thead>
                 <tr>
-                    <td colspan="14" style="border:0;">
+                    <td colspan="{{ $showsCosts ? 16 : 14 }}" style="border:0;">
                         <p>
                             <span>مستشفى يافا الطبي</span> /
                             <span>مشروع إجراء عمليات جراحية وتدخلات طبية</span>
@@ -96,7 +96,7 @@
                     </td>
                 </tr>
                 <tr>
-                    <td colspan="14" align="center" style="color: #000;border:0; margin-bottom: 20px;">
+                    <td colspan="{{ $showsCosts ? 16 : 14 }}" align="center" style="color: #000;border:0; margin-bottom: 20px;">
                         <h1>تقرير الممولين{{ $archived ? ' (الأرشيف)' : '' }}</h1>
                         @if ($filtered)
                             <span>حسب البحث والفلاتر الحالية</span>
@@ -111,6 +111,10 @@
                     <th>المرحلة</th>
                     <th>اسم المدير</th>
                     <th>المبلغ ش</th>
+                    @if ($showsCosts)
+                        <th>التكاليف ش</th>
+                        <th>المتبقي ش</th>
+                    @endif
                     <th>عدد <br> الحالات</th>
                     <th>الحالات <br> المسجلة</th>
                     <th>الحالات <br> المنفذة</th>
@@ -123,12 +127,17 @@
                 @foreach($financiers as $financier)
                     <tr >
                         <td>{{$loop->iteration}}</td>
-                        <td>{{$financier->financier_number}}</td>
+                        @php $number = \App\Models\Financier::numberParts($financier->financier_number); @endphp
+                        <td>{{ $number['number'] }}@if ($number['year']) <br><small>سنة {{ $number['year'] }}</small>@endif</td>
                         <td style="white-space: normal;">{{$financier->name}}</td>
                         <td>{{ $financier->type_label }}</td>
                         <td>{{$financier->stage}}</td>
                         <td>{{$financier->maneger_name}}</td>
                         <td>{{ is_null($financier->amount_ils) ? '' : number_format($financier->amount_ils, 2) }}</td>
+                        @if ($showsCosts)
+                            <td>{{ number_format($financier->cost_total, 2) }}</td>
+                            <td @if ($financier->remaining < 0) style="color: #b4232a; font-weight: bold;" @endif><span dir="ltr">{{ is_null($financier->remaining) ? '' : number_format($financier->remaining, 2) }}</span></td>
+                        @endif
                         <td style="text-align: center;">{{$financier->number_cases}}</td>
                         <td style="text-align: center;">{{ (int) $financier->registered_cases }}</td>
                         <td style="text-align: center;">{{ (int) $financier->done_cases }}</td>
@@ -144,6 +153,10 @@
                 <tr style="background: #dddddd; font-weight: bold;">
                     <td colspan="6">المجموع (عدد الممولين: {{ $financiers->count() }})</td>
                     <td>{{ number_format($totals['amount_ils'], 2) }}</td>
+                    @if ($showsCosts)
+                        <td>{{ number_format($totals['cost_total'], 2) }}</td>
+                        <td @if ($totals['remaining'] < 0) style="color: #b4232a;" @endif><span dir="ltr">{{ number_format($totals['remaining'], 2) }}</span></td>
+                    @endif
                     <td style="text-align: center;">{{ $totals['number_cases'] }}</td>
                     <td style="text-align: center;">{{ $totals['registered_cases'] }}</td>
                     <td style="text-align: center;">{{ $totals['done_cases'] }}</td>

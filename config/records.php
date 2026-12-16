@@ -7,4 +7,11 @@ return [
     | RECORDS_SHOW_PRIVATE=true في ملف .env ثم php artisan optimize:clear
     */
     'show_private' => (bool) env('RECORDS_SHOW_PRIVATE', false),
+
+    /*
+    | العرض الافتراضي لصفحات السجلات (الجدول وأعداد التبويبات والتصدير والطباعة): الحالات المؤرخة من
+    | أول هذه السنة فما بعد، ومعها الحالات بلا تاريخ. الأقدم يظهر عند اختيار سنة (أو «الكل») أو أي بحث
+    | أو فلتر. 0 = بدون حد (كل السنوات).
+    */
+    'default_from_year' => (int) env('RECORDS_DEFAULT_FROM_YEAR', 2026),
 ];

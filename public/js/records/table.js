@@ -34,6 +34,16 @@ jQuery(function ($) {
         return '<span class="rec-done is-static' + (done ? ' is-done' : '') + '" role="img" title="' + state + '" aria-label="' + state + '">' + (done ? '<i class="fe fe-check" aria-hidden="true"></i>' : '') + '</span>';
     }
 
+    // خلية الممول: الاسم أو الرقم، ومعها زر التغيير لمن يحق له على هذا الصف (row.can_financier)
+    function financierCell(name, render) {
+        return plain(name, { className: 'text-center', render: function (data, type, row) {
+            if (type !== 'display') return data || '';
+            var html = render(data);
+            if (!row.can_financier) return html;
+            return '<span class="rec-fin-cell"><span>' + html + '</span><button type="button" class="rec-fin-change" title="تغيير الممول" aria-label="تغيير الممول"><i class="fe fe-repeat" aria-hidden="true"></i></button></span>';
+        } });
+    }
+
     // قرار الإدارة: معطل بسبب المنع لمن يملك الصلاحية
     var management = RecordsTable.managementColumn({
         canManage: can.management, url: urls.management, csrf: config.csrf, showServerError: true, partial: true,
@@ -53,8 +63,10 @@ jQuery(function ($) {
         plain('done', { className: 'text-center', render: doneCell }),
         plain('date'),
         plain('name', { className: 'sticky' }),
-        plain('financier', { className: 'text-center' }),
-        plain('financier_number', { className: 'text-center' }),
+        financierCell('financier', function (data) { return data || ''; }),
+        financierCell('financier_number', function (data) {
+            return data ? '<bdi>' + RecordsTable.escape(page.financierNumber(RecordsTable.decode(data))) + '</bdi>' : '';
+        }),
         plain('age'),
         plain('patient_ID'),
         plain('phone_number1'),
@@ -131,6 +143,8 @@ jQuery(function ($) {
         userId: config.userId,
         defaultHidden: config.defaultHidden,
         canFinancial: config.canFinancial,
+        defaultYear: config.defaultYear,
+        optionLabel: function (column, value) { return column === 'financier_number' ? page.financierNumber(value) : value; },
         financialColumns: ['doctor_share', 'anesthesia', 'anesthesiologists_share', 'bed', 'private'],
         urls: { index: urls.index, filterOptions: urls.filterOptions },
         languageUrl: config.languageUrl,
@@ -142,6 +156,13 @@ jQuery(function ($) {
     };
     if (config.allowedColumns) options.allowedColumns = config.allowedColumns.concat(['page_stage', 'archive_state']);
     page.table = RecordsTable.init(options);
+
+    // قوائم قيم الأعمدة تتبع ما يعرضه الجدول: مع أي بحث أو فلتر يشمل الجدول كل السنوات، فتشملها القوائم
+    $('#records-table').on('rec:options-params', function (event, params) {
+        if (params.year !== 'recent') return;
+        var state = RecordsTable.getState();
+        if (state.q || !$.isEmptyObject(state.filters) || state.from_date || state.to_date || state.from_age || state.to_age) params.year = 'all';
+    });
 
     // ===== الحذف =====
     $(document).on('click', '.delete_row', function () {

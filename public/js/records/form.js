@@ -230,10 +230,10 @@ jQuery(function ($) {
         var number = val('financier_number');
         var options = [new Option('', '')];
         $.each(organisations || [], function (_, item) {
-            options.push(new Option((item.name ? item.name + ' — ' : '') + 'رقم ' + item.number + (item.archived ? ' (مؤرشف)' : ''), item.number));
+            options.push(new Option((item.name ? item.name + ' — ' : '') + 'رقم ' + page.financierNumber(item.number) + (item.archived ? ' (مؤرشف)' : ''), item.number));
         });
         if (number !== '' && !findOrganisation(number)) {
-            options.push(new Option('رقم ' + number + (organisations ? ' (غير مسجل في الممولين)' : ''), number));
+            options.push(new Option('رقم ' + page.financierNumber(number) + (organisations ? ' (غير مسجل في الممولين)' : ''), number));
         }
         $picker.empty().append(options).val(number).trigger('change.select2');
     }
@@ -274,7 +274,8 @@ jQuery(function ($) {
         matcher: function (params, data) {
             var term = normalize(latinDigits(params.term || ''));
             if (!term) return data;
-            return data.id !== '' && normalize(data.text).indexOf(term) !== -1 ? data : null;
+            // المطابقة بالرقم المعروض في النص أو المخزّن (سنة + رقم الموازنة)
+            return data.id !== '' && normalize(data.text + ' ' + data.id).indexOf(term) !== -1 ? data : null;
         },
         createTag: function (params) {
             var term = squish(params.term);
@@ -306,6 +307,9 @@ jQuery(function ($) {
         pickNumber('');
         closeAddPanel();
     });
+
+    // أُضيف ممول من الجدول: تُجلب القائمة من جديد في الفتح التالي
+    page.on('financiers:changed', function () { organisationsRequest = null; });
 
     // --- إضافة مؤسسة من النموذج ---
     var numberTimer = null;

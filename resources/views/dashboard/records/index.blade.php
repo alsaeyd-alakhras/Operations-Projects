@@ -17,6 +17,7 @@
         'defaultHidden' => $recordUser->defaultHiddenRecordColumns(),
         'canFinancial' => $may('financial'),
         'showPrivate' => \App\Models\Record::showsPrivate(),
+        'defaultYear' => \App\Models\Record::defaultFromYear() ? \App\Models\Record::YEAR_RECENT : 'all',
         'can' => [
             'update' => $may('update'),
             'delete' => $may('delete'),
@@ -59,7 +60,10 @@
         @include('dashboard.records.partials.toolbar')
     </x-slot:extra_nav>
     <div class="records-page" data-stage="{{ $stage }}">
-        @include('dashboard.records.partials.tabs')
+        <div class="rec-subbar">
+            @include('dashboard.records.partials.tabs')
+            @include('dashboard.records.partials.quick-search')
+        </div>
         {{-- صفحة «الكل» فيها كل الحالات، فلا معنى لـ«موجود في صفحات أخرى» --}}
         @if ($stage !== \App\Models\Record::PAGE_ALL)
             @include('dashboard.records.partials.search-panel')
@@ -82,10 +86,13 @@
         <script>RecordsPage.config = @json($pageConfig);</script>
         <script src="{{ \App\Support\PublicAsset::url('js/records/table.js') }}"></script>
         <script src="{{ \App\Support\PublicAsset::url('js/records/stages.js') }}"></script>
+        {{-- هنا لا داخل partial البحث السريع: أي @push من include داخل الصفحة يسبق هذه السكربتات كلها --}}
+        <script src="{{ \App\Support\PublicAsset::url('js/records/quick-search.js') }}"></script>
     @endpush
     {{-- سكربتات الميزات: تُحمّل قبل جاهزية الصفحة، فيمكنها تسجيل أعمدة ومستمعين --}}
     @include('dashboard.records.partials.form-assets')
     @include('dashboard.records.partials.consent-assets')
+    @include('dashboard.records.partials.financier-picker')
     @include('dashboard.records.partials.import-assets')
     @if ($stage !== \App\Models\Record::PAGE_ALL)
         @include('dashboard.records.partials.search-assets')

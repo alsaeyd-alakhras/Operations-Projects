@@ -99,7 +99,7 @@
     // فلاتر أخرى (سنة، فترة، أعمدة غير التعريف) قد تخفي مطابقة موجودة في هذه الصفحة
     function hasOtherFilters(state) {
         var columns = Object.keys(state.filters || {}).filter(function (column) { return $.inArray(column, search.columns) === -1; });
-        return !!(columns.length || (state.year && state.year !== 'all') || state.from_date || state.to_date || state.from_age || state.to_age);
+        return !!(columns.length || (state.year && state.year !== 'all' && state.year !== 'recent') || state.from_date || state.to_date || state.from_age || state.to_age);
     }
 
     function hidePanel() { $panel().prop('hidden', true).empty(); $('#rec-search-status').text(''); }
@@ -175,7 +175,7 @@
 
     // أي بحث أو فلتر مع الطلب يعني أن المستخدم خرج من العرض المفرد
     function searching(data) {
-        return !!(data.q || (data.filters && data.filters !== '{}') || (data.year && data.year !== 'all') ||
+        return !!(data.q || (data.filters && data.filters !== '{}') || (data.year && data.year !== config.defaultYear) ||
             data.from_date || data.to_date || data.from_age || data.to_age);
     }
 

@@ -122,7 +122,7 @@
                     <td>{{$loop->iteration}}</td>
                     <td>{{ $record['date'] }}</td>  <!-- التاريخ -->
                     <td style="white-space: nowrap;">{{ $record['name'] }}</td>  <!-- الاسم -->
-                    <td>{{ $record['financier_number'] }}</td>  <!-- رقم التمويل -->
+                    <td>{{ \App\Models\Financier::displayNumber($record['financier_number']) }}</td>  <!-- رقم التمويل -->
                     <td>{{ $record['age'] }}</td>  <!-- العمر -->
                     <td style="white-space: nowrap;">{{ $record['operation'] }}</td>  <!-- العملية -->
                     <td style="white-space: nowrap;">{{ $record['doctor'] }}</td>  <!-- الطبيب -->

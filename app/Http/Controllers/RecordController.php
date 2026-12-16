@@ -79,6 +79,9 @@ class RecordController extends Controller
 
         if ($request->ajax()) {
             $user = $request->user();
+            // تغيير الممول من الجدول يمر من records.update: نفس شروطه
+            $mayFinancier = ! $user->isBranchUser() && $user->can('update', Record::class) && $this->mayAssignFinancier();
+            $mayArchive = $user->can('archive', Record::class);
 
             return $this->restrictDataTable(DataTables::of($this->filteredRecordsQuery($request, $stage))
                     ->addIndexColumn()  // إضافة عمود الترقيم التلقائي
@@ -95,6 +98,7 @@ class RecordController extends Controller
                     // ما يحق للمستخدم على الصف (أزرار «تمت» وقرار الإدارة) مع سبب المنع
                     ->addColumn('flags', fn ($record) => RecordWorkflow::rowFlags($record, $user))
                     ->addColumn('rejection', fn ($record) => $this->rejectionInfo($record))
+                    ->addColumn('can_financier', fn ($record) => $mayFinancier && (! $record->isArchived() || $mayArchive))
                     // مفاتيح عمود الإقرار (null لمن لا يحق له)
                     ->addColumn('consent', fn ($record) => $record->consentRowData($user)['consent'])
                     ->addColumn('consent_url', fn ($record) => $record->consentRowData($user)['consent_url'])
@@ -309,7 +313,8 @@ class RecordController extends Controller
 
     private function applyRecordFilters(Builder $query, Request $request, bool $withTerm = true): void
     {
-        if ($request->filled('year') && $request->input('year') !== 'all') {
+        $year = $request->input('year');
+        if ($request->filled('year') && ! in_array($year, ['all', Record::YEAR_RECENT], true)) {
             $query->whereYear('records.date', (int) $request->input('year'));
         }
         if ($request->filled('from_date') && $this->columnAllowed('date')) $query->whereDate('records.date', '>=', $request->input('from_date'));
@@ -323,12 +328,31 @@ class RecordController extends Controller
         if ($request->filled('focus')) {
             $query->where('records.id', (int) $request->input('focus'));
         }
-        $this->applyColumnFilters($query, $request->input('filters', []));
+        $filtered = $this->applyColumnFilters($query, $request->input('filters', []));
+
+        // حد العرض الافتراضي يسقط مع أي بحث مقصود: نص، حالة واحدة، فترة، أو فلتر عمود مطبق فعلاً.
+        // (q في قوائم قيم الأعمدة هو البحث داخل القائمة، وهو بحث أيضاً)
+        if ($year === Record::YEAR_RECENT && ! $filtered && ! $request->filled('q') && ! $request->filled('focus') && ! $this->hasRange($request)) {
+            $query->recent();
+        }
+    }
+
+    /** فترة تاريخ أو عمر مطبقة (على عمود مسموح). */
+    private function hasRange(Request $request): bool
+    {
+        foreach (['from_date' => 'date', 'to_date' => 'date', 'from_age' => 'age', 'to_age' => 'age'] as $input => $column) {
+            if ($request->filled($input) && $this->columnAllowed($column)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** مثل Excel: القيم المختارة داخل العمود الواحد تُضم بـ OR، وبين الأعمدة المختلفة كلها AND. */
-    private function applyColumnFilters(Builder $query, mixed $filters): void
+    private function applyColumnFilters(Builder $query, mixed $filters): bool
     {
+        $applied = false;
         if (is_string($filters)) $filters = json_decode($filters, true) ?: [];
         foreach ((array) $filters as $column => $value) {
             $types = $this->filterableColumns();
@@ -338,7 +362,10 @@ class RecordController extends Controller
             // «الصفحة» ليست عموداً: تعبير المرحلة المحسوب
             if ($column === 'page_stage') {
                 $stages = array_values(array_intersect(array_keys(Record::STAGES), (array) ($filter['values'] ?? $filter['value'] ?? [])));
-                if ($stages) $query->whereIn(DB::raw(Record::stageSql()), $stages);
+                if ($stages) {
+                    $query->whereIn(DB::raw(Record::stageSql()), $stages);
+                    $applied = true;
+                }
                 continue;
             }
             // Enum/boolean UI filters use a scalar `value`; list filters use `values`.
@@ -378,7 +405,10 @@ class RecordController extends Controller
                 }
             };
             $query->where($condition);
+            $applied = true;
         }
+
+        return $applied;
     }
 
     private function filterableColumns(): array
@@ -447,7 +477,8 @@ class RecordController extends Controller
 
     private function visibleStageCounts(): array
     {
-        $counts = Record::stageCounts();
+        // بنفس حد العرض الافتراضي الذي يفتح به الجدول
+        $counts = Record::stageCounts(Record::query()->recent());
         if (! auth()->user()->can('archive', Record::class)) {
             unset($counts[Record::STAGE_ARCHIVED]);
         }

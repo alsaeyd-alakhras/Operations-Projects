@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Branch;
+use App\Models\ColumnProfile;
 use App\Models\Financier;
 use App\Models\Record;
 use App\Models\User;
@@ -39,7 +40,7 @@ class FinancierPageTest extends TestCase
         $this->assertSame([2, 0, 0], array_column($json['data'], 'done_cases'));
         $this->assertSame([false, true, false], array_column($json['data'], 'incomplete'));
         $this->assertSame(3, $json['count']);
-        $this->assertEquals(['amount_ils' => 1500.5, 'number_cases' => 12, 'registered_cases' => 4, 'done_cases' => 2], $json['totals']);
+        $this->assertEquals(['amount_ils' => 1500.5, 'number_cases' => 12, 'registered_cases' => 4, 'done_cases' => 2, 'cost_total' => 400, 'remaining' => 1100.5], $json['totals']);
     }
 
     public function test_archive_tab_shows_archived_financiers_only(): void
@@ -49,7 +50,7 @@ class FinancierPageTest extends TestCase
         $json = $this->table(['archive' => 1])->json();
 
         $this->assertSame(['11'], array_column($json['data'], 'financier_number'));
-        $this->assertEquals(['amount_ils' => 70, 'number_cases' => 7, 'registered_cases' => 1, 'done_cases' => 1], $json['totals']);
+        $this->assertEquals(['amount_ils' => 70, 'number_cases' => 7, 'registered_cases' => 1, 'done_cases' => 1, 'cost_total' => 100, 'remaining' => -30], $json['totals']);
     }
 
     public function test_column_filters_work_like_excel(): void
@@ -181,9 +182,10 @@ class FinancierPageTest extends TestCase
         $this->assertTrue($sheet->getRightToLeft());
         $this->assertCount(4, $rows); // العناوين + ممولان + المجموع
         $this->assertEquals([10, 100], [$rows[1][1], $rows[2][1]]);
-        $this->assertSame('بيانات ناقصة', $rows[1][13]);
-        $this->assertSame('المجموع', $rows[3][2]);
-        $this->assertEquals([500.5, 0, 1, 0], array_slice($rows[3], 5, 4));
+        $this->assertSame(['سنة التخصيص', 'المبلغ ش', 'التكاليف ش', 'المتبقي ش'], [$rows[0][2], $rows[0][6], $rows[0][7], $rows[0][8]]);
+        $this->assertSame('بيانات ناقصة', $rows[1][16]);
+        $this->assertSame('المجموع', $rows[3][3]);
+        $this->assertEquals([500.5, 100, 400.5, 0, 1, 0], array_slice($rows[3], 6, 6));
     }
 
     public function test_export_keeps_a_formula_like_name_as_text(): void
@@ -191,7 +193,7 @@ class FinancierPageTest extends TestCase
         $this->financier('5', ['name' => '=1+1']);
 
         $response = $this->actingAs($this->admin)->post(route('financiers.export'))->assertOk();
-        $cell = IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet()->getCell('C2');
+        $cell = IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet()->getCell('D2');
 
         $this->assertSame('=1+1', $cell->getValue());
         $this->assertSame('s', $cell->getDataType());
@@ -377,6 +379,122 @@ class FinancierPageTest extends TestCase
         $this->assertSame(1, Record::count());
     }
 
+    public function test_the_case_count_is_optional(): void
+    {
+        $this->actingAs($this->admin)->post(route('financiers.store'), $this->form(['financier_number' => 70, 'number_cases' => '']))
+            ->assertSessionHasNoErrors();
+
+        $financier = Financier::where('financier_number', '70')->sole();
+        $this->assertNull($financier->number_cases);
+        $this->assertFalse($financier->isIncomplete());
+        $this->post(route('financiers.store'), $this->form(['financier_number' => 71, 'amount_ils' => '']))->assertSessionHasErrors('amount_ils');
+    }
+
+    public function test_costs_count_every_case_except_the_rejected_stage(): void
+    {
+        $this->financier('70', ['amount_ils' => 1000]);
+        Financier::create(['financier_number' => '71', 'name' => 'بلا مبلغ']);
+        $expected = 0;
+        $amount = 1;
+        foreach ([0, 1] as $done) {
+            foreach ([0, 1] as $archived) {
+                foreach ([null, 0, 1] as $eligible) {
+                    foreach ([null, 'approved', 'rejected'] as $decision) {
+                        $record = $this->makeRecord(['financier_number' => '70']);
+                        DB::table('records')->where('id', $record->id)->update(['done' => $done, 'archived' => $archived, 'eligible' => $eligible, 'management_status' => $decision, 'amount' => $amount]);
+                        $expected += $this->freshRecord($record)->stage === Record::STAGE_REJECTED ? 0 : $amount;
+                        $amount++;
+                    }
+                }
+            }
+        }
+        $this->makeRecord(['financier_number' => '70', 'amount' => null]);
+        $this->makeRecord(['financier_number' => '71', 'amount' => 40]);
+
+        $json = $this->table()->assertOk()->json();
+
+        $this->assertEquals([$expected, 40], array_column($json['data'], 'cost_total'));
+        $this->assertEquals([1000 - $expected, null], array_column($json['data'], 'remaining'));
+        $this->assertEquals([$expected + 40, 1000 - $expected], [$json['totals']['cost_total'], $json['totals']['remaining']]);
+        $this->assertSame(37, $json['data'][0]['registered_cases']);
+    }
+
+    public function test_cost_and_remaining_are_filtered_like_the_other_columns(): void
+    {
+        $this->seedFinanciers();
+        $numbers = fn (array $filters) => array_column($this->table(['filters' => json_encode($filters)])->assertOk()->json('data'), 'financier_number');
+
+        $this->assertSame(['9'], $numbers(['cost_total' => ['values' => ['300']]]));
+        $this->assertSame(['10'], $numbers(['cost_total' => ['values' => ['0']]]));
+        $this->assertSame(['100'], $numbers(['remaining' => ['values' => ['400.50']]]));
+        $this->assertSame(['10'], $numbers(['remaining' => ['empty' => true]]));
+        $this->assertSame(['9'], $numbers(['remaining' => ['contains' => '700']]));
+        $options = $this->getJson(route('financiers.filterOptions', ['column' => 'remaining']))->json('values');
+        $this->assertEquals([400.5, 700], array_map('floatval', $options));
+    }
+
+    public function test_costs_are_hidden_without_access_to_record_money(): void
+    {
+        $this->seedFinanciers();
+        $branch = Branch::create(['name' => 'فرع المال']);
+        $restricted = ColumnProfile::create(['name' => 'بلا تكلفة '.uniqid(), 'columns' => ['date', 'financier_number'], 'restricted' => true]);
+        $abilities = ['financiers.view', 'financiers.print', 'records.view'];
+
+        foreach ([
+            $this->makeUser($abilities),
+            $this->makeUser([...$abilities, 'records.financial'], ['column_profile_id' => $restricted->id]),
+            $this->makeUser([...$abilities, 'records.financial'], ['branch_id' => $branch->id]),
+        ] as $user) {
+            // الفلتر على عمود مخفي يُتجاهل ولا يكشف قيمته
+            $json = $this->table(['filters' => json_encode(['cost_total' => ['values' => ['300']], 'remaining' => ['values' => ['700']]])], $user)->assertOk()->json();
+            $this->assertCount(3, $json['data']);
+            $this->assertArrayNotHasKey('cost_total', $json['data'][0]);
+            $this->assertArrayNotHasKey('remaining', $json['data'][0]);
+            $this->assertArrayNotHasKey('cost_total', $json['totals']);
+            $this->assertArrayNotHasKey('remaining', $json['totals']);
+            $this->getJson(route('financiers.filterOptions', ['column' => 'remaining']))->assertJson(['values' => []]);
+            $this->get(route('financiers.index'))->assertOk()->assertDontSee('total_remaining', false);
+
+            $response = $this->post(route('financiers.export'))->assertOk();
+            $headings = IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet()->toArray()[0];
+            $this->assertNotContains('التكاليف ش', $headings);
+            $this->assertNotContains('المتبقي ش', $headings);
+        }
+
+        // بحث DataTables المصنوع على عمود التكلفة لا يصفّي شيئاً
+        $probe = ['columns' => [['data' => 'name', 'name' => 'case_counts.cost_total', 'searchable' => 'true', 'search' => ['value' => '300']]], 'search' => ['value' => '300']];
+        $this->assertCount(3, $this->table($probe, $this->makeUser($abilities))->assertOk()->json('data'));
+
+        $allowed = $this->makeUser([...$abilities, 'records.financial']);
+        $this->assertArrayHasKey('remaining', $this->table([], $allowed)->json('data.0'));
+        $this->get(route('financiers.index'))->assertSee('total_remaining', false);
+    }
+
+    public function test_association_numbers_are_shown_without_the_year_and_found_by_it(): void
+    {
+        $this->financier('20250988', ['type' => 'association', 'name' => 'أ']);
+        $this->financier('20260988', ['type' => 'association', 'name' => 'ب']);
+        $this->financier('9');
+        $numbers = fn (array $query) => array_column($this->table($query)->assertOk()->json('data'), 'financier_number');
+        $filter = fn (array $filter) => $numbers(['filters' => json_encode(['financier_number' => $filter])]);
+
+        $row = $this->table()->json('data.1');
+        $this->assertSame(['20250988', '988', 2025], [$row['financier_number'], $row['number_short'], $row['number_year']]);
+        $options = $this->getJson(route('financiers.filterOptions', ['column' => 'financier_number']))->json('values');
+        $this->assertSame(['9', '988 · 2025', '988 · 2026'], $options);
+        $this->assertSame(Financier::displayNumber('20260988'), $options[2]);
+        $this->assertSame(['20260988'], $filter(['values' => ['988 · 2026']]));
+        $this->assertSame(['20250988', '20260988'], $filter(['contains' => '988']));
+        $this->assertSame(['20260988'], $filter(['contains' => '20260988']));
+        $this->assertSame(['20250988', '20260988'], $numbers(['q' => '988']));
+        $this->assertSame(['20250988'], $numbers(['q' => '988 · 2025']));
+
+        $this->assertSame(['988', 2025], array_values(Financier::numberParts('20250988')));
+        $response = $this->post(route('financiers.export'))->assertOk();
+        $rows = IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet()->toArray(null, false, false);
+        $this->assertEquals([988, 2025], [$rows[2][1], $rows[2][2]]);
+    }
+
     /** ثلاثة حاليين (9 مكتمل، 10 ناقص، 100) وواحد مؤرشف (11). */
     private function seedFinanciers(): void
     {
@@ -386,7 +504,7 @@ class FinancierPageTest extends TestCase
         $this->financier('11', ['archive' => 1, 'amount_ils' => 70, 'number_cases' => 7]);
 
         foreach ([['9', 1, 0], ['9', 1, 1], ['9', 0, 0], ['100', 0, 0], ['11', 1, 1]] as [$number, $done, $archived]) {
-            $record = $this->makeRecord(['financier_number' => $number, 'done' => $done]);
+            $record = $this->makeRecord(['financier_number' => $number, 'done' => $done, 'amount' => 100]);
             DB::table('records')->where('id', $record->id)->update(['archived' => $archived]);
         }
     }

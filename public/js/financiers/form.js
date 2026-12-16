@@ -53,7 +53,10 @@ jQuery(function ($) {
     check();
 });
 
-/* نوع الممول: قائمة تخصيصات قسم الصحة تُحمّل من السيرفر عند اختيار «من الجمعية» */
+/*
+ * نوع الممول: قائمة تخصيصات قسم الصحة تُبحث من السيرفر أثناء الكتابة (أحدث 100).
+ * الاسم والمبلغ يعبّآن عند اختيار المستخدم فقط، ويبقيان قابلين للتعديل.
+ */
 function initAllocation() {
     'use strict';
     var $ = window.jQuery;
@@ -61,27 +64,27 @@ function initAllocation() {
     if (!$section.length) return;
     var $box = $('#fin-allocation-box'), $select = $('#allocation');
     var $state = $('#fin-allocation-state'), $name = $('#name'), $amount = $('#amount_ils'), $number = $('#financier_number');
+    var $numberGroup = $('#fin-number-group'), $budgetGroup = $('#fin-alloc-number');
+    var url = $section.data('url');
     var exists = !!$section.data('exists'), linked = !!$section.data('linked'), wanted = String($section.attr('data-old') || '');
-    var numberLocked = $number.is('[readonly]');
-    var items = null, byKey = {}, loading = false, original = null;
+    var ready = false, original = null;
 
     function message(text, danger) { $state.text(text || '').toggleClass('fin-note--danger', !!danger); }
 
     function money(item) { return Number(item.amount_ils).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ش'; }
-    function budget(item) { return 'موازنة ' + item.budget_number + ' لسنة ' + item.year; }
+    // رقم الموازنة يتكرر بين السنوات، فيُعرض معه تاريخ التخصيص
+    function budget(item) { return 'موازنة ' + item.budget_number + ' · ' + (item.date || item.year); }
+    function label(item) { return item.organization_name + ' — ' + budget(item) + ' — ' + money(item); }
     function blocked(item) {
         if (item.ambiguous) return 'أكثر من مؤسسة لنفس الرقم';
         return item.linked_to ? 'مربوط بالممول: ' + item.linked_to : '';
     }
-    function normalize(text) {
-        return String(text).toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
-            .replace(/[٠-٩]/g, function (digit) { return digit.charCodeAt(0) - 1632; });
-    }
+    function option(item) { return { id: item.key, text: label(item), item: item, disabled: !!blocked(item) }; }
 
-    // سطران لكل تخصيص: المؤسسة، ثم رقم الموازنة والمبلغ
-    function row(option) {
-        var item = byKey[option.id];
-        if (!item) return option.text;
+    // سطران لكل تخصيص: المؤسسة، ثم رقم الموازنة وتاريخه والمبلغ
+    function row(data) {
+        var item = data.item;
+        if (!item) return data.text;
         var $row = $('<div class="fin-alloc">');
         $('<strong>').text(item.organization_name).appendTo($row);
         $('<small>').text(budget(item) + ' · ' + money(item)).appendTo($row);
@@ -89,13 +92,23 @@ function initAllocation() {
         return $row;
     }
 
+    function showNumber(item) {
+        if (exists) return;
+        $('#fin-alloc-number-value').val(item ? item.budget_number : '');
+        $('#fin-alloc-number-year').text(item ? 'سنة التخصيص ' + item.year : '');
+    }
+
+    function apply(item) {
+        $name.val(item.organization_name);
+        $amount.val(item.amount_ils);
+        showNumber(item);
+        message((exists ? 'تعبّى الاسم والمبلغ من التخصيص' : 'تعبّى الاسم ورقم الموازنة والمبلغ من التخصيص') +
+            '، ويمكنك تعديل الاسم والمبلغ.' + (item.rate_estimated ? ' تنبيه: لبعض البنود سعر صرف غير مسجل فحُسب على 3.6.' : ''));
+    }
+
     function build() {
-        $.each(items, function (_, item) {
-            byKey[item.key] = item;
-            $select.append($('<option>').val(item.key)
-                .text(item.organization_name + ' — ' + budget(item) + ' — ' + money(item))
-                .prop('disabled', !!blocked(item)));
-        });
+        if (ready) return;
+        ready = true;
         $select.select2({
             theme: 'bootstrap4',
             dir: 'rtl',
@@ -103,74 +116,100 @@ function initAllocation() {
             dropdownParent: $select.parent(),
             placeholder: 'اضغط وابحث باسم المؤسسة أو رقم الموازنة',
             templateResult: row,
-            matcher: function (params, data) {
-                var item = byKey[data.id], term = normalize($.trim(params.term || ''));
-                if (!term) return data;
-                return item && normalize(item.organization_name + ' ' + item.budget_number + ' ' + item.year).indexOf(term) !== -1 ? data : null;
+            ajax: {
+                url: url,
+                dataType: 'json',
+                delay: 350,
+                data: function (params) { return { q: $.trim(params.term || '') }; },
+                transport: function (params, success, failure) {
+                    var request = $.ajax(params);
+                    request.then(function (response) {
+                        message('');
+                        success(response);
+                    }, function (xhr) {
+                        if (xhr.statusText === 'abort') return;
+                        message((xhr.responseJSON && xhr.responseJSON.message) || 'تعذر تحميل التخصيصات.', true);
+                        failure();
+                    });
+                    return request;
+                },
+                processResults: function (response) {
+                    var results = $.map(response.allocations, option);
+                    if (response.truncated) {
+                        results.push({ id: 'more', disabled: true, text: 'تظهر أحدث ' + results.length + ' فقط، اكتب اسم المؤسسة أو رقم الموازنة للتضييق' });
+                    }
+                    return { results: results };
+                }
             },
-            language: { noResults: function () { return 'لا توجد نتائج'; } }
+            language: {
+                noResults: function () { return 'لا توجد نتائج'; },
+                searching: function () { return 'جارٍ البحث...'; },
+                errorLoading: function () { return 'تعذر تحميل التخصيصات'; }
+            }
         });
-        $select.val(wanted).trigger('change.select2');
+        if (wanted) preselect(wanted);
+        wanted = '';
     }
 
-    function restore() {
-        if (!original) return;
-        $name.val(original.name);
-        $amount.val(original.amount);
-        $number.val(original.number);
-    }
-
-    function apply() {
-        var key = $select.val();
-        var item = $.grep(items || [], function (entry) { return entry.key === key; })[0];
-        message('');
-        if (!item) return restore();
-        $name.val(item.organization_name);
-        $amount.val(item.amount_ils);
-        if (!exists) $number.val(item.financier_number);
-        message((exists ? 'تعبّى الاسم والمبلغ من التخصيص.' : 'تعبّى الاسم ورقم الممول والمبلغ من التخصيص.') +
-            (item.rate_estimated ? ' تنبيه: لبعض البنود سعر صرف غير مسجل فحُسب على 3.6.' : ''));
-    }
-
-    function load() {
-        if (items || loading) return;
-        loading = true;
-        message('جارٍ تحميل التخصيصات...');
-        $.getJSON($section.data('url')).done(function (response) {
-            items = response.allocations;
-            message(items.length ? '' : 'لا توجد تخصيصات لقسم الصحة في برنامج التخصيصات.');
-            build();
-            if (wanted) apply();
-            wanted = '';
-        }).fail(function (xhr) {
-            message((xhr.responseJSON && xhr.responseJSON.message) || 'تعذر تحميل التخصيصات.', true);
-        }).always(function () { loading = false; });
+    // بعد خطأ في الحفظ: يعيد الاختيار السابق دون تغيير الاسم والمبلغ اللذين كتبهما المستخدم
+    function preselect(key) {
+        $.getJSON(url, { key: key }).done(function (response) {
+            var item = response.allocations[0];
+            if (!item || blocked(item) || $select.val()) return;
+            $select.append(new Option(label(item), item.key, true, true)).trigger('change');
+            showNumber(item);
+        });
     }
 
     function toggle(show) {
         $box.prop('hidden', !show);
         $select.prop('disabled', !show);
+        // ممول جديد من الجمعية: رقمه من التخصيص، فيظهر رقم الموازنة بدل حقل الرقم
+        if (!exists) {
+            $budgetGroup.prop('hidden', !show);
+            $numberGroup.prop('hidden', show);
+            $number.prop('disabled', show);
+        }
         if (show) {
-            original = original || { name: $name.val(), amount: $amount.val(), number: $number.val() };
-            $name.add($amount).add($number).prop('readonly', true);
-            load();
-            if (items) apply();
+            original = original || { name: $name.val(), amount: $amount.val() };
+            build();
         } else if (original) {
-            $name.add($amount).prop('readonly', false);
-            $number.prop('readonly', numberLocked);
-            restore();
+            if ($select.val()) {
+                $name.val(original.name);
+                $amount.val(original.amount);
+                $select.val(null).trigger('change');
+                showNumber(null);
+            }
+            message('');
             original = null;
         }
     }
 
-    $select.on('change', apply);
+    $select.on('select2:select', function (event) { apply(event.params.data.item); });
     $('input[name="type"]').on('change', function () { toggle(this.value === 'association'); });
-    $('#fin-allocation-refresh').on('click', function () {
-        $(this).prop('hidden', true);
-        toggle(true);
-    });
+    // ممول مربوط: تخصيصه لا يتغير، والزر يعيد تعبئة الاسم والمبلغ منه
+    function refresh(button, fill) {
+        var key = String($section.attr('data-current') || '');
+        $box.prop('hidden', false).children('.row').prop('hidden', true);
+        message('جارٍ التحميل...');
+        $.getJSON(url, { key: key }).done(function (response) {
+            var item = response.allocations[0];
+            if (!item || item.ambiguous) {
+                message(item ? blocked(item) : 'التخصيص غير موجود في برنامج التخصيصات.', true);
+                return;
+            }
+            $select.empty().append(new Option(label(item), item.key, true, true)).prop('disabled', false);
+            $(button).prop('hidden', true);
+            if (fill) apply(item);
+            else message('');
+        }).fail(function (xhr) {
+            message((xhr.responseJSON && xhr.responseJSON.message) || 'تعذر تحميل التخصيصات.', true);
+        });
+    }
+
+    $('#fin-allocation-refresh').on('click', function () { refresh(this, true); });
     if (linked) {
-        if (wanted) $('#fin-allocation-refresh').trigger('click');
+        if (wanted) refresh($('#fin-allocation-refresh')[0], false);
     } else if ($('input[name="type"]:checked').val() === 'association') {
         toggle(true);
     }

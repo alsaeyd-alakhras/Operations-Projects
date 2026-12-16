@@ -40,7 +40,7 @@
                         @forelse ($orphans as $orphan)
                             <tr data-number="{{ $orphan->financier_number }}" data-registered="{{ (int) $orphan->registered }}" data-done="{{ (int) $orphan->done_count }}">
                                 <td class="adm-idx">{{ $loop->iteration }}</td>
-                                <td class="adm-name">{{ $orphan->financier_number }}</td>
+                                <td class="adm-name">{{ \App\Models\Financier::displayNumber($orphan->financier_number) }}</td>
                                 <td class="adm-num">{{ number_format($orphan->registered) }}</td>
                                 <td class="adm-num">{{ number_format($orphan->done_count) }}</td>
                                 <td>{{ $orphan->first_date ? substr($orphan->first_date, 0, 10) : '' }}</td>

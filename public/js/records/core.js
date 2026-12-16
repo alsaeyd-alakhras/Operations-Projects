@@ -40,6 +40,14 @@ window.RecordsPage = (function ($) {
                 });
             });
         },
+        // رقم ممول الجمعية مخزّن «سنة + رقم الموازنة» ويُعرض «رقم الموازنة · السنة»؛ مطابق لـ Financier::numberParts.
+        // محاط بعلامتي اتجاه حتى لا ينعكس ترتيبه داخل النص العربي. القيمة المخزنة والمرسلة لا تتغير.
+        financierNumber: function (value) {
+            var number = $.trim(value === null || value === undefined ? '' : String(value));
+            var parts = /^(20\d{2})(\d{4,})$/.exec(number);
+            if (!parts || Number(number) < 10000000) return number;
+            return '\u2066' + parseInt(parts[2], 10) + ' · ' + parts[1] + '\u2069';
+        },
         formatNumber: function (number, min) {
             // التحقق إذا كانت القيمة فارغة أو غير صالحة كرقم
             if (number === null || number === undefined || isNaN(number)) {

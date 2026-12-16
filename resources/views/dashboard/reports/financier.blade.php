@@ -98,7 +98,8 @@
                 <tr>
                     <td colspan="12" align="center" style="color: #000;border:0;">
                         <h1>تقرير الممول : {{$financier->name}}</h1>
-                        <span>رقم الممول : {{$financier->financier_number}}</span>
+                        @php $number = \App\Models\Financier::numberParts($financier->financier_number); @endphp
+                        <span>رقم الممول : {{ $number['number'] }}@if ($number['year']) (سنة {{ $number['year'] }})@endif</span>
                     </td>
                 </tr>
                 <tr style="background: #dddddd;">
@@ -127,7 +128,7 @@
                     </td>
                     <td>{{$record['date']}}</td>
                     <td style="white-space: nowrap;">{{$record['name']}}</td>
-                    <td>{{$record['financier_number']}}</td>
+                    <td>{{ \App\Models\Financier::displayNumber($record['financier_number']) }}</td>
                     <td>{{$record['age']}}</td>
                     <td>{{$record['patient_ID']}}</td>
                     <td>{{$record['phone_number1']}}</td>

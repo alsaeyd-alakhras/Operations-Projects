@@ -11,18 +11,20 @@
     $linked = $financier->exists && $financier->isAssociation();
     $numberLocked = $financier->exists && ($linkedCount > 0 || $linked);
     $selectedType = $linked ? \App\Models\Financier::TYPE_ASSOCIATION : old('type', $financier->type);
+    // رقم ممول الجمعية يُعرض برقم الموازنة وسنته، والمخزّن لا يتغير
+    $number = \App\Models\Financier::numberParts($financier->exists ? $financier->financier_number : null);
 @endphp
 <div class="rec-form rec-form--page">
     <div class="rec-form__body">
-        <section class="rec-section" id="fin-allocation" data-url="{{ route('financiers.allocations', $financier->exists ? ['except' => $financier->id] : []) }}" data-exists="{{ $financier->exists ? 1 : 0 }}" data-linked="{{ $linked ? 1 : 0 }}" data-old="{{ old('allocation') }}">
+        <section class="rec-section" id="fin-allocation" data-url="{{ route('financiers.allocations', $financier->exists ? ['except' => $financier->id] : []) }}" data-exists="{{ $financier->exists ? 1 : 0 }}" data-linked="{{ $linked ? 1 : 0 }}" data-old="{{ old('allocation') }}" data-current="{{ $linked ? $financier->allocation_year.'-'.$financier->allocation_number : '' }}">
             <h6 class="rec-section__title">نوع الممول</h6>
             @if ($linked)
                 <input type="hidden" name="type" value="{{ \App\Models\Financier::TYPE_ASSOCIATION }}">
                 <p class="fin-note">
                     <span class="rec-chip">{{ $financier->type_label }}</span>
-                    مربوط بتخصيص رقم الموازنة {{ $financier->allocation_number }} لسنة {{ $financier->allocation_year }}. الاسم والمبلغ من برنامج التخصيصات.
+                    مربوط بتخصيص رقم الموازنة {{ $financier->allocation_number }} لسنة {{ $financier->allocation_year }}. يمكنك تعديل الاسم والمبلغ، أما رقم الموازنة فلا يتغير.
                 </p>
-                <button type="button" class="fin-suggest" id="fin-allocation-refresh">تحديث الاسم والمبلغ من برنامج التخصيصات، أو تغيير التخصيص</button>
+                <button type="button" class="fin-suggest" id="fin-allocation-refresh">تحديث الاسم والمبلغ من برنامج التخصيصات</button>
             @else
                 <div class="fin-types">
                     @foreach (\App\Models\Financier::TYPES as $typeKey => $typeLabel)
@@ -30,7 +32,7 @@
                             <input type="radio" id="type_{{ $typeKey }}" name="type" value="{{ $typeKey }}" @checked($selectedType === $typeKey)>
                             <span>
                                 <strong>{{ $typeLabel }}</strong>
-                                <small>{{ $typeKey === \App\Models\Financier::TYPE_ASSOCIATION ? 'من برنامج التخصيصات، وتتعبى بياناته تلقائياً' : 'تُدخل بياناته بنفسك' }}</small>
+                                <small>{{ $typeKey === \App\Models\Financier::TYPE_ASSOCIATION ? 'من برنامج التخصيصات، ويتعبى اسمه ومبلغه منه' : 'تُدخل بياناته بنفسك' }}</small>
                             </span>
                         </label>
                     @endforeach
@@ -60,15 +62,28 @@
             </h6>
             <div class="row">
                 <div class="form-group col-md-4">
-                    <x-form.input label="الاسم" :value="$financier->name" name="name" placeholder="اسم الممول" required autofocus :readonly="$linked" />
+                    <x-form.input label="الاسم" :value="$financier->name" name="name" placeholder="اسم الممول" required autofocus />
                 </div>
-                <div class="form-group col-md-4">
+                <div class="form-group col-md-4" id="fin-alloc-number" hidden>
+                    <label for="fin-alloc-number-value">رقم الموازنة</label>
+                    <input type="text" class="form-control" id="fin-alloc-number-value" readonly placeholder="من التخصيص المختار">
+                    <p class="fin-note" id="fin-alloc-number-year"></p>
+                </div>
+                <div class="form-group col-md-4" id="fin-number-group">
                     @if ($numberLocked)
                         <label for="financier_number">رقم الممول</label>
-                        <input type="text" class="form-control @error('financier_number') is-invalid @enderror" id="financier_number" name="financier_number" value="{{ $financier->financier_number }}" readonly required>
+                        @if ($number['year'])
+                            <input type="hidden" name="financier_number" value="{{ $financier->financier_number }}">
+                            <input type="text" class="form-control @error('financier_number') is-invalid @enderror" id="financier_number" value="{{ $number['number'] }}" readonly>
+                        @else
+                            <input type="text" class="form-control @error('financier_number') is-invalid @enderror" id="financier_number" name="financier_number" value="{{ $financier->financier_number }}" readonly required>
+                        @endif
                         @error('financier_number')
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror
+                        @if ($number['year'])
+                            <p class="fin-note">سنة التخصيص {{ $number['year'] }}</p>
+                        @endif
                         <p class="fin-note"><i class="fe fe-lock"></i> {{ $linkedCount > 0 ? 'مرتبط بسجلات (عددها '.number_format($linkedCount).')، فلا يمكن تغيير رقمه.' : 'رقم ممول الجمعية لا يتغير.' }}</p>
                     @else
                         <x-form.input type="number" min="1" :max="\App\Models\Financier::ASSOCIATION_FLOOR - 1" list="financier_numbers_list" :value="$financier->financier_number" name="financier_number" label="رقم الممول" required />
@@ -90,10 +105,10 @@
                     <x-form.input :value="$financier->maneger_name" name="maneger_name" label="المدير" placeholder="" />
                 </div>
                 <div class="form-group col-md-4">
-                    <x-form.input type="number" step="0.01" min="0" :value="$financier->amount_ils" name="amount_ils" label="المبلغ ش" placeholder="" required :readonly="$linked" />
+                    <x-form.input type="number" step="0.01" min="0" :value="$financier->amount_ils" name="amount_ils" label="المبلغ ش" placeholder="" required />
                 </div>
                 <div class="form-group col-md-4">
-                    <x-form.input type="number" min="0" :value="$financier->number_cases" name="number_cases" label="عدد الحالات" placeholder="" required />
+                    <x-form.input type="number" min="0" :value="$financier->number_cases" name="number_cases" label="عدد الحالات (اختياري)" placeholder="" />
                 </div>
             </div>
         </section>

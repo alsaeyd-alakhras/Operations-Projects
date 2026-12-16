@@ -271,10 +271,18 @@ class RecordImportController extends Controller
             ->get(['financier_number', 'name', 'archive'])
             ->map(fn (Financier $financier) => [
                 'number' => (string) $financier->financier_number,
-                'label' => $financier->financier_number
+                'label' => $this->shownNumber((string) $financier->financier_number)
                     .($withNames ? ' - '.$financier->name : '')
                     .($financier->archive ? ' (مؤرشف)' : ''),
             ]);
+    }
+
+    /** رقم ممول الجمعية يظهر «رقم الموازنة · السنة»، والقيمة المرسلة تبقى المخزنة. */
+    private function shownNumber(string $number): string
+    {
+        $parts = Financier::numberParts($number);
+
+        return $parts['year'] ? "\u{2066}{$parts['number']} · {$parts['year']}\u{2069}" : $number;
     }
 
     private function toPage(?string $token = null): RedirectResponse

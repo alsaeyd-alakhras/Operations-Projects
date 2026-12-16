@@ -31,8 +31,18 @@ class FinancierController extends Controller
 {
     use AuthorizesRequests, RecordColumnAccess;
 
+    private const ALLOCATION_KEY = '/\A\d{4}-\d{1,9}\z/';
+
+    /** أعمدة التكلفة والمتبقي (مشتقة من تكلفة الحالات): لمن يرى أموال السجلات فقط، انظر showsCosts(). */
+    private const COST_COLUMNS = [
+        'cost_total' => ['COALESCE(case_counts.cost_total, 0)', 'number'],
+        // ممول بلا مبلغ لا متبقي له (NULL)
+        'remaining' => ['(financiers.amount_ils - COALESCE(case_counts.cost_total, 0))', 'number'],
+    ];
+
     /** مفتاح الفلتر => [تعبير SQL، النوع text|number|bool|enum]. المفاتيح هي أسماء أعمدة الجدول. */
     private const FILTER_COLUMNS = [
+        // تعبيره الفعلي هو الرقم كما يُعرض (filterColumns)
         'financier_number' => ['financiers.financier_number', 'text'],
         'name' => ['financiers.name', 'text'],
         'type' => ['financiers.type', 'enum'],
@@ -53,12 +63,23 @@ class FinancierController extends Controller
     {
         $this->authorize('view', Financier::class);
         $archived = $this->archivedFlag($request);
+        $costs = $this->showsCosts();
 
         if ($request->ajax()) {
+            // البحث والترتيب من filteredQuery وحدها (الجدول لا يرسل هذه)؛ طلب مصنوع بها قد يستنتج قيمة عمود محجوب
+            $request->merge(['columns' => [], 'search' => [], 'order' => []]);
             $query = $this->filteredQuery($request, $archived);
 
-            return DataTables::of($query)
+            $table = DataTables::of($query);
+            if ($costs) {
+                $table->editColumn('cost_total', fn (Financier $financier) => (float) $financier->cost_total)
+                    ->editColumn('remaining', fn (Financier $financier) => $financier->remaining === null ? null : (float) $financier->remaining);
+            }
+
+            return $table
                 ->addIndexColumn()
+                ->addColumn('number_short', fn (Financier $financier) => Financier::numberParts($financier->financier_number)['number'])
+                ->addColumn('number_year', fn (Financier $financier) => Financier::numberParts($financier->financier_number)['year'])
                 ->editColumn('registered_cases', fn (Financier $financier) => (int) $financier->registered_cases)
                 ->editColumn('done_cases', fn (Financier $financier) => (int) $financier->done_cases)
                 ->addColumn('incomplete', fn (Financier $financier) => $financier->isIncomplete())
@@ -71,6 +92,7 @@ class FinancierController extends Controller
         return view('dashboard.financiers.index', [
             'archived' => $archived,
             'tabCounts' => $this->tabCounts(),
+            'showsCosts' => $costs,
         ]);
     }
 
@@ -79,7 +101,7 @@ class FinancierController extends Controller
     {
         $this->authorize('view', Financier::class);
         $column = (string) $request->string('column');
-        [$expression, $type] = self::FILTER_COLUMNS[$column] ?? [null, null];
+        [$expression, $type] = $this->filterColumns()[$column] ?? [null, null];
         // bool و enum خياراتهما ثابتة في رأس الجدول
         if ($type === null || $type === 'bool' || $type === 'enum') {
             return response()->json(['values' => [], 'truncated' => false]);
@@ -99,7 +121,7 @@ class FinancierController extends Controller
         }
 
         $limit = min(max((int) $request->input('limit', 5000), 1), 5000);
-        $order = $column === 'financier_number' ? "LPAD({$expression}, 10, '0')" : $expression;
+        $order = $column === 'financier_number' ? "LPAD(MIN(financiers.financier_number), 10, '0')" : $expression;
         $values = $query->toBase()->select([])
             ->selectRaw("{$expression} as option_value")
             ->groupByRaw($expression)
@@ -118,7 +140,7 @@ class FinancierController extends Controller
         $financiers = $this->filteredQuery($request, $archived)->get();
 
         return Excel::download(
-            new FinanciersExport($financiers),
+            new FinanciersExport($financiers, $this->showsCosts()),
             ($archived ? 'أرشيف الممولين ' : 'الممولين ').Carbon::now()->format('Y-m-d H-i-s').'.xlsx'
         );
     }
@@ -158,7 +180,7 @@ class FinancierController extends Controller
         $this->log($request, 'create', 'تم اضافة ممول جديد [ '.$financier->name.' ]');
 
         return redirect()->route('financiers.orphans')
-            ->with('success', 'تم اضافة الممول رقم '.$financier->financier_number.'، ويمكن استكمال بياناته من صفحة الممولين');
+            ->with('success', 'تم اضافة الممول رقم '.Financier::displayNumber($financier->financier_number).'، ويمكن استكمال بياناته من صفحة الممولين');
     }
 
     /** الرقم المقترح، وهل الرقم المكتوب لممول آخر أو مستخدم في سجلات. */
@@ -200,12 +222,12 @@ class FinancierController extends Controller
         $upload = $this->checkedAttachment($request);
 
         if ($type === Financier::TYPE_ASSOCIATION) {
-            // الاسم والمبلغ والرقم من برنامج التخصيصات لا من الطلب
-            $data = $request->validate($this->rules(true), [], $this->attributeNames());
+            // الرقم من برنامج التخصيصات لا من الطلب؛ الاسم والمبلغ يعبّآن منه ويعدّلهما المستخدم
+            $data = $request->validate($this->rules(), [], $this->attributeNames());
             $linked = $this->allocationData($request, $allocations, null);
             $number = Financier::associationNumber($linked['allocation_year'], $linked['allocation_number']);
             if (Financier::numberExists($number)) {
-                throw ValidationException::withMessages(['allocation' => 'رقم الممول '.$number.' مستخدم لممول آخر.']);
+                throw ValidationException::withMessages(['allocation' => 'رقم الممول '.Financier::displayNumber($number).' مستخدم لممول آخر.']);
             }
             $data = ['financier_number' => $number] + $linked + $data;
         } else {
@@ -220,31 +242,44 @@ class FinancierController extends Controller
         $financier = $this->saveWithAttachment(new Financier, ['type' => $type] + $this->financierData($request, $data), $upload);
         $this->log($request, 'create', 'تم اضافة ممول جديد [ '.$financier->name.' ]');
 
-        return redirect()->route('financiers.index')->with('success', 'تم اضافة ممول جديد بنجاح، رقمه '.$financier->financier_number);
+        return redirect()->route('financiers.index')->with('success', 'تم اضافة ممول جديد بنجاح، رقمه '.Financier::displayNumber($financier->financier_number));
     }
 
-    /** تخصيصات قسم الصحة لقائمة الاختيار، مع الممول المربوط بكل منها. except: الممول الجاري تعديله. */
+    /**
+     * تخصيصات قسم الصحة لقائمة الاختيار (أحدث 100 مطابقة لـ q)، مع الممول المربوط بكل منها.
+     * key: تخصيص بعينه (لإعادة الاختيار السابق). except: الممول الجاري تعديله.
+     */
     public function allocations(Request $request, AllocationClient $client)
     {
         $user = $request->user();
         abort_unless($user->can('create', Financier::class) || $user->can('update', Financier::class), 403);
+        $input = $request->validate(['q' => ['nullable', 'string', 'max:100'], 'key' => ['nullable', 'regex:'.self::ALLOCATION_KEY]]);
 
         try {
-            $items = $client->all();
+            if (isset($input['key'])) {
+                [$year, $budgetNumber] = array_map('intval', explode('-', $input['key']));
+                $result = ['items' => $client->find($year, $budgetNumber), 'truncated' => false];
+            } else {
+                $result = $client->search((string) ($input['q'] ?? ''));
+            }
         } catch (RuntimeException $exception) {
             return response()->json(['message' => $exception->getMessage()], 503);
         }
 
         $except = (int) $request->input('except');
         $linked = Financier::whereNotNull('allocation_year')
+            ->whereIn('allocation_number', $result['items']->pluck('budget_number')->all())
             ->when($except, fn (Builder $query) => $query->where('id', '<>', $except))
             ->get(['name', 'allocation_year', 'allocation_number'])
             ->mapWithKeys(fn (Financier $financier) => [$financier->allocation_year.'-'.$financier->allocation_number => $financier->name]);
 
-        return response()->json(['allocations' => $items->map(fn (array $item) => $item + [
-            'financier_number' => Financier::associationNumber($item['year'], $item['budget_number']),
-            'linked_to' => $linked[$item['key']] ?? null,
-        ])->sortByDesc(fn (array $item) => Financier::associationNumber($item['year'], $item['budget_number']), SORT_NUMERIC)->values()]);
+        return response()->json([
+            'allocations' => $result['items']->map(fn (array $item) => $item + [
+                'financier_number' => Financier::associationNumber($item['year'], $item['budget_number']),
+                'linked_to' => $linked[$item['key']] ?? null,
+            ]),
+            'truncated' => $result['truncated'],
+        ]);
     }
 
     /** فتح مرفق التخصيص لمن يعرض الممولين. */
@@ -278,8 +313,8 @@ class FinancierController extends Controller
         $upload = $this->checkedAttachment($request);
 
         if ($type === Financier::TYPE_ASSOCIATION) {
-            $data = $request->validate($this->rules(true), [], $this->attributeNames());
-            // بدون اختيار جديد يبقى الربط والاسم والمبلغ كما هي
+            $data = $request->validate($this->rules(), [], $this->attributeNames());
+            // بدون اختيار جديد يبقى الربط كما هو، والاسم والمبلغ كما في النموذج
             if (! $financier->isAssociation() || $request->filled('allocation')) {
                 $data = $this->allocationData($request, $allocations, $financier) + $data;
             }
@@ -343,6 +378,7 @@ class FinancierController extends Controller
             'totals' => $this->totals($query)['totals'],
             'archived' => $archived,
             'filtered' => $filtered,
+            'showsCosts' => $this->showsCosts(),
         ];
         $this->log($request, 'print', 'تم طباعة تقرير الممولين'.($archived ? ' (الأرشيف)' : '').($filtered ? ' حسب الفلتر' : ''));
 
@@ -363,6 +399,22 @@ class FinancierController extends Controller
 
     // ===== الاستعلام والفلاتر =====
 
+    /** التكلفة مجموعة من السجلات: صلاحية الأمور المالية وعمود «التكلفة»، ولا لمستخدم الفرع (يرى حالات فرعه فقط فالمتبقي مضلل). */
+    private function showsCosts(): bool
+    {
+        $user = auth()->user();
+
+        return ! $user->isBranchUser() && $user->can('financial', Record::class) && $this->columnAllowed('amount');
+    }
+
+    /** الأعمدة المسموح تصفيتها للمستخدم الحالي. */
+    private function filterColumns(): array
+    {
+        $columns = ['financier_number' => [Financier::displayNumberSql(), 'text']] + self::FILTER_COLUMNS;
+
+        return $this->showsCosts() ? $columns + self::COST_COLUMNS : $columns;
+    }
+
     /** الممولون مع أعداد حالاتهم المسجلة والمنفذة. */
     private function tableQuery(): Builder
     {
@@ -382,12 +434,17 @@ class FinancierController extends Controller
             ->select('financiers.*')
             ->selectRaw('COALESCE(case_counts.registered, 0) as registered_cases, COALESCE(case_counts.done_count, 0) as done_cases')
             ->where('financiers.archive', $archived);
+        if ($this->showsCosts()) {
+            foreach (self::COST_COLUMNS as $name => [$expression]) {
+                $query->selectRaw("{$expression} as {$name}");
+            }
+        }
 
         if ($request->filled('q')) {
             $term = (string) $request->string('q');
             $query->where(function (Builder $search) use ($term) {
                 foreach (['financier_number', 'name', 'stage', 'maneger_name', 'amount_ils'] as $column) {
-                    [$expression, $type] = self::FILTER_COLUMNS[$column];
+                    [$expression, $type] = $this->filterColumns()[$column];
                     $this->like($search, $expression, $type, $term, 'or');
                 }
             });
@@ -397,9 +454,18 @@ class FinancierController extends Controller
         return $query->orderByRaw("LPAD(financiers.financier_number, 10, '0')")->orderBy('financiers.id');
     }
 
-    /** «يحتوي على»: النصوص بتوحيد الكتابة العربية (أ/ا، ة/ه، ى/ي). $expression من FILTER_COLUMNS فقط. */
+    /** «يحتوي على»: النصوص بتوحيد الكتابة العربية (أ/ا، ة/ه، ى/ي). $expression من filterColumns() فقط. */
     private function like(Builder $query, string $expression, string $type, string $term, string $boolean = 'and'): void
     {
+        // رقم الممول يُبحث فيه كما يُعرض وكما هو مخزّن
+        if ($expression === Financier::displayNumberSql()) {
+            $query->where(function (Builder $number) use ($expression, $term) {
+                $this->like($number, "({$expression})", 'text', $term);
+                $this->like($number, 'financiers.financier_number', 'text', $term, 'or');
+            }, null, null, $boolean);
+
+            return;
+        }
         if ($type === 'text') {
             $expression = ArabicText::sqlNormalize($expression);
             $term = ArabicText::normalize($term);
@@ -414,7 +480,7 @@ class FinancierController extends Controller
             $filters = json_decode($filters, true);
         }
 
-        return is_array($filters) ? array_intersect_key($filters, self::FILTER_COLUMNS) : [];
+        return is_array($filters) ? array_intersect_key($filters, $this->filterColumns()) : [];
     }
 
     /** القيم داخل العمود الواحد تُضم بـ OR، وبين الأعمدة AND. */
@@ -424,7 +490,7 @@ class FinancierController extends Controller
             if (! is_array($filter)) {
                 continue;
             }
-            [$expression, $type] = self::FILTER_COLUMNS[$column];
+            [$expression, $type] = $this->filterColumns()[$column];
             $values = array_values(array_filter((array) ($filter['values'] ?? []), fn ($value) => is_scalar($value) && (string) $value !== ''));
             if ($type === 'number') {
                 $values = array_values(array_filter($values, 'is_numeric'));
@@ -460,7 +526,13 @@ class FinancierController extends Controller
     /** @return array{count: int, totals: array<string, float|int>} مجاميع كل المطابقين (لا الصفحة الظاهرة فقط). */
     private function totals(Builder $query): array
     {
-        $row = (clone $query)->reorder()->toBase()->select([])->selectRaw(
+        $base = (clone $query)->reorder()->toBase()->select([]);
+        if ($this->showsCosts()) {
+            foreach (self::COST_COLUMNS as $name => [$expression]) {
+                $base->selectRaw("COALESCE(SUM({$expression}), 0) as {$name}");
+            }
+        }
+        $row = $base->selectRaw(
             'COUNT(*) as financiers_count,'
             .' COALESCE(SUM(financiers.amount_ils), 0) as amount_ils,'
             .' COALESCE(SUM(financiers.number_cases), 0) as number_cases,'
@@ -475,7 +547,7 @@ class FinancierController extends Controller
                 'number_cases' => (int) $row->number_cases,
                 'registered_cases' => (int) $row->registered_cases,
                 'done_cases' => (int) $row->done_cases,
-            ],
+            ] + ($this->showsCosts() ? ['cost_total' => (float) $row->cost_total, 'remaining' => (float) $row->remaining] : []),
         ];
     }
 
@@ -503,18 +575,14 @@ class FinancierController extends Controller
 
     // ===== التحقق والحفظ =====
 
-    /** $association: الاسم والمبلغ لا يؤخذان من الطلب. */
-    private function rules(bool $association = false): array
+    private function rules(): array
     {
-        $fromAllocation = $association ? [] : [
+        return [
             'name' => ['required', 'string', 'max:255'],
             'amount_ils' => ['required', 'numeric', 'between:-99999999.99,99999999.99'],
-        ];
-
-        return $fromAllocation + [
             'stage' => ['required', 'string', 'max:255'],
             'maneger_name' => ['nullable', 'string', 'max:255'],
-            'number_cases' => ['required', 'integer', 'between:-2147483648,2147483647'],
+            'number_cases' => ['nullable', 'integer', 'between:-2147483648,2147483647'],
         ] + array_fill_keys(array_keys(Financier::FLAGS), ['nullable', 'in:on']);
     }
 
@@ -536,7 +604,7 @@ class FinancierController extends Controller
     }
 
     /**
-     * التخصيص المختار كما يعيده برنامج التخصيصات الآن: السنة ورقم الموازنة والاسم والمبلغ الصافي.
+     * التخصيص المختار كما يعيده برنامج التخصيصات الآن: السنة ورقم الموازنة (وبعد التأكد أنه قابل للربط).
      *
      * @throws ValidationException
      */
@@ -544,37 +612,35 @@ class FinancierController extends Controller
     {
         $fail = fn (string $message) => throw ValidationException::withMessages(['allocation' => $message]);
         $key = (string) $request->input('allocation');
-        if (! preg_match('/\A\d{4}-\d{1,9}\z/', $key)) {
+        if (! preg_match(self::ALLOCATION_KEY, $key)) {
             $fail('اختر التخصيص من القائمة.');
         }
 
         try {
-            $matches = $client->all()->where('key', $key)->values();
+            $matches = $client->find(...array_map('intval', explode('-', $key)));
         } catch (RuntimeException $exception) {
             $fail($exception->getMessage());
         }
         if ($matches->isEmpty()) {
             $fail('التخصيص المختار غير موجود في برنامج التخصيصات.');
         }
-        if ($matches->count() > 1) {
+        if ($matches->count() > 1 || $matches[0]['ambiguous']) {
             $fail('لهذا الرقم أكثر من مؤسسة في برنامج التخصيصات، صححه هناك ثم أعد الاختيار.');
         }
         $item = $matches[0];
+        if ($financier?->isAssociation() && ((int) $financier->allocation_year !== $item['year'] || (int) $financier->allocation_number !== $item['budget_number'])) {
+            $fail('رقم تخصيص ممول الجمعية لا يتغير، ويمكن إعادة اختيار التخصيص نفسه لتحديث الاسم والمبلغ.');
+        }
         $other = Financier::where('allocation_year', $item['year'])->where('allocation_number', $item['budget_number'])
             ->when($financier, fn (Builder $query) => $query->where('id', '<>', $financier->id))
             ->first();
         if ($other) {
-            $fail('هذا التخصيص مربوط بالممول «'.$other->name.'» رقم '.$other->financier_number.'.');
-        }
-        if (abs($item['amount_ils']) > 99999999.99) {
-            $fail('مبلغ التخصيص أكبر من المسموح.');
+            $fail('هذا التخصيص مربوط بالممول «'.$other->name.'» رقم '.Financier::displayNumber($other->financier_number).'.');
         }
 
         return [
             'allocation_year' => $item['year'],
             'allocation_number' => $item['budget_number'],
-            'name' => $item['organization_name'],
-            'amount_ils' => $item['amount_ils'],
         ];
     }
 

@@ -30,18 +30,41 @@ jQuery(function ($) {
         return '<button type="button" class="btn btn-sm p-1 btn-icon ' + (color || 'text-primary') + ' ' + cls + '" data-id="' + id + '" title="' + title + '" aria-label="' + title + '"><i class="fe ' + icon + '"></i></button>';
     }
 
+    // رقم ممول الجمعية يُعرض برقم الموازنة وسنته بجانبه (القيمة المخزنة لا تتغير)
+    function financierNumber(data, type, row) {
+        if (type !== 'display' || !row.number_year) return data;
+        return '<span dir="ltr">' + row.number_short + '</span> <small class="fin-year" title="سنة التخصيص">' + row.number_year + '</small>';
+    }
+    // المتبقي من مبلغ الممول بعد تكاليف حالاته، مع شريط بنسبته؛ السالب (تجاوز المبلغ) مميز
+    function remaining(data, type, row) {
+        if (data === null || data === undefined || data === '') return '';
+        var value = Number(data), total = Number(row.amount_ils);
+        if (type !== 'display') return value;
+        var percent = total > 0 ? Math.max(0, Math.min(100, Math.round(value / total * 100))) : 0;
+        var over = value < 0;
+        var title = over ? 'التكاليف تجاوزت المبلغ' : 'المتبقي ' + percent + '% من المبلغ';
+        return '<div class="fin-rem' + (over ? ' fin-rem--over' : percent <= 10 ? ' fin-rem--low' : '') + '" title="' + title + '">' +
+            '<span dir="ltr">' + format(value, 2) + '</span>' +
+            '<span class="fin-rem__bar" aria-hidden="true"><i style="width:' + (over ? 100 : percent) + '%"></i></span></div>';
+    }
+    var costColumns = config.showsCosts ? [
+        number('cost_total', 2),
+        plain('remaining', { className: 'rec-num', render: remaining })
+    ] : [];
+
     var columns = [
         { data: 'DT_RowIndex', name: 'DT_RowIndex', orderable: false, className: 'text-center' },
-        plain('financier_number', { className: 'text-center fin-number' }),
+        plain('financier_number', { className: 'text-center fin-number', render: financierNumber }),
         plain('name', { className: 'sticky', render: function (data, type, row) {
             if (type !== 'display') return data;
             return '<span class="fin-name">' + (data || '') + '</span>' +
-                (row.incomplete ? ' <span class="rec-chip rec-chip--amber fin-incomplete" title="أكمل المرحلة والمبلغ وعدد الحالات من التعديل">بيانات ناقصة</span>' : '');
+                (row.incomplete ? ' <span class="rec-chip rec-chip--amber fin-incomplete" title="أكمل المرحلة والمبلغ من التعديل">بيانات ناقصة</span>' : '');
         } }),
         plain('type', { render: function (data) { return config.types[data] || ''; } }),
         plain('stage'),
         plain('maneger_name'),
-        number('amount_ils', 2),
+        number('amount_ils', 2)
+    ].concat(costColumns, [
         number('number_cases', 0),
         number('registered_cases', 0),
         number('done_cases', 0),
@@ -61,14 +84,14 @@ jQuery(function ($) {
             if (can['delete']) html += action('delete_row', 'fe-trash', 'حذف', id, 'text-danger');
             return html;
         } }
-    ];
+    ]);
 
     var table = RecordsTable.init({
         archived: config.archived,
         userId: config.userId,
         storageKey: 'fin-cols:' + config.userId,
         startOnLastPage: false,
-        totals: ['amount_ils'],
+        totals: config.showsCosts ? ['amount_ils', 'cost_total', 'remaining'] : ['amount_ils'],
         canFinancial: true,
         financialColumns: [],
         urls: { index: urls.index, filterOptions: urls.filterOptions },
@@ -80,6 +103,7 @@ jQuery(function ($) {
     // المجاميع العددية بدون كسور (المكون يعرض المبالغ بخانتين)
     $('#records-table').on('xhr.dt', function (_, __, json) {
         if (!json || !json.totals) return;
+        $('#total_remaining').toggleClass('fin-rem--over', json.totals.remaining < 0).attr('dir', 'ltr');
         $.each(['number_cases', 'registered_cases', 'done_cases'], function (_, key) {
             $('#total_' + key).text(format(json.totals[key], 0));
         });

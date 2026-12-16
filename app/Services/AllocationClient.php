@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\ArabicText;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -17,15 +18,66 @@ class AllocationClient
 
     public const REASON_UNAVAILABLE = 'تعذر الاتصال ببرنامج التخصيصات، حاول لاحقاً.';
 
+    /** أقصى عدد تعرضه قائمة الاختيار. */
+    public const LIMIT = 100;
+
     /**
-     * كل تخصيص: key, year, budget_number, date, organization_name, amount_ils (الصافي), rate_estimated,
-     * ambiguous (أكثر من مؤسسة لنفس السنة ورقم الموازنة، فلا يُربط).
+     * أحدث التخصيصات المطابقة (اسم المؤسسة أو رقم الموازنة)، حتى LIMIT.
+     * نسخة البرنامج التي لا تفهم q و limit تعيد كل التخصيصات بلا meta، فتُصفّى وتُقتطع هنا.
+     *
+     * @return array{items: Collection<int, array<string, mixed>>, truncated: bool}
+     *
+     * @throws RuntimeException
+     */
+    public function search(string $term = ''): array
+    {
+        $term = trim($term);
+        [$items, $meta] = $this->fetch(['limit' => self::LIMIT] + ($term === '' ? [] : ['q' => $term]));
+
+        if ($meta === null && $term !== '') {
+            $needle = $this->normalize($term);
+            $items = $items->filter(fn (array $item) => str_contains($this->normalize($item['organization_name']), $needle)
+                || str_contains((string) $item['budget_number'], $needle));
+        }
+        $truncated = $meta === null ? $items->count() > self::LIMIT : ! empty($meta['truncated']);
+
+        return [
+            'items' => $items->sortBy([['date', 'desc'], ['budget_number', 'desc']])->take(self::LIMIT)->values(),
+            'truncated' => $truncated,
+        ];
+    }
+
+    /**
+     * تخصيص بعينه (السنة ورقم الموازنة): أكثر من عنصر يعني أكثر من مؤسسة لنفس الرقم.
+     * يُصفّى هنا أيضاً لأن النسخة القديمة من البرنامج لا تفهم budget_number.
      *
      * @return Collection<int, array<string, mixed>>
      *
      * @throws RuntimeException
      */
-    public function all(): Collection
+    public function find(int $year, int $budgetNumber): Collection
+    {
+        [$items] = $this->fetch(['year' => $year, 'budget_number' => $budgetNumber]);
+
+        return $items->where('key', $year.'-'.$budgetNumber)->values();
+    }
+
+    private function normalize(string $text): string
+    {
+        $digits = array_combine(['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'], range(0, 9));
+
+        return strtr(mb_strtolower(ArabicText::normalize($text)), $digits);
+    }
+
+    /**
+     * كل تخصيص: key, year, budget_number, date, organization_name, amount_ils (الصافي), rate_estimated,
+     * ambiguous (أكثر من مؤسسة لنفس السنة ورقم الموازنة، فلا يُربط).
+     *
+     * @return array{0: Collection<int, array<string, mixed>>, 1: array<string, mixed>|null} العناصر و meta الرد
+     *
+     * @throws RuntimeException
+     */
+    private function fetch(array $query): array
     {
         $url = (string) config('services.allocations.url');
         $token = (string) config('services.allocations.token');
@@ -34,7 +86,7 @@ class AllocationClient
         }
 
         try {
-            $response = Http::withToken($token)->acceptJson()->connectTimeout(5)->timeout(15)->get($url);
+            $response = Http::withToken($token)->acceptJson()->connectTimeout(5)->timeout(15)->get($url, $query);
         } catch (Throwable $exception) {
             report($exception);
 
@@ -61,10 +113,15 @@ class AllocationClient
                 'organization_name' => mb_substr(trim($item['organization_name']), 0, 255),
                 'amount_ils' => round((float) $item['amount_ils'], 2),
                 'rate_estimated' => (bool) ($item['rate_estimated'] ?? false),
+                // البرنامج يحسبها على كل التخصيصات قبل البحث والاقتطاع
+                'ambiguous' => (bool) ($item['ambiguous'] ?? false),
             ])
             ->values();
         $counts = $items->countBy('key');
 
-        return $items->map(fn (array $item) => $item + ['ambiguous' => $counts[$item['key']] > 1]);
+        $items = $items->map(fn (array $item) => ['ambiguous' => $item['ambiguous'] || $counts[$item['key']] > 1] + $item);
+        $meta = $response->json('meta');
+
+        return [$items, is_array($meta) ? $meta : null];
     }
 }

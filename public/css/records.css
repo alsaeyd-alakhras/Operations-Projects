@@ -942,3 +942,69 @@ html.rec-dark .rec-dialog__error { color: #ff8a8f; }
 .rec-dialog__reason { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--rec-surface-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .rec-dialog .rec-form__foot { justify-content: flex-end; }
 .rec-dialog .rec-form__foot .rec-btn:disabled { opacity: .6; cursor: progress; }
+
+/* ---------- التبويبات والبحث السريع بجانبها ---------- */
+.records-page .rec-subbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; background: var(--rec-surface-2); }
+.records-page .rec-subbar .rec-tabs { flex: 1 1 auto; min-width: 0; max-width: 100%; }
+.records-page .rec-quick { display: flex; flex: 0 1 460px; gap: 8px; padding: 6px 14px; }
+.records-page .rec-quick__input,
+.records-page .rec-quick__operation { flex: 1 1 0; min-width: 0; }
+.records-page .rec-quick__operation { position: relative; }
+.records-page .rec-quick__operation > select { width: 100%; height: 36px; }
+.records-page .rec-quick__input {
+    height: 36px;
+    padding: 0 12px;
+    border: 1px solid var(--rec-line);
+    border-radius: 8px;
+    background: var(--rec-surface);
+    color: var(--rec-text);
+    font-size: 14px;
+}
+.records-page .rec-quick__input::placeholder { color: var(--rec-muted); }
+.records-page .rec-quick__input:focus { outline: none; border-color: var(--rec-brand); box-shadow: 0 0 0 3px var(--rec-ring); }
+@media (max-width: 767px) {
+    .records-page .rec-subbar .rec-tabs { flex-basis: 100%; }
+    .records-page .rec-quick { flex: 1 1 100%; padding: 6px; }
+    .records-page .rec-quick__input { font-size: 16px; }    /* يمنع تكبير iOS عند التركيز */
+}
+
+/* select2 للبحث السريع ولتغيير الممول */
+.rec-quick .select2-container--bootstrap4 .select2-selection--single,
+.rec-fin-pop .select2-container--bootstrap4 .select2-selection--single {
+    height: 36px !important;
+    border: 1px solid var(--rec-line);
+    border-radius: 8px;
+    background: var(--rec-surface);
+    box-shadow: none;
+}
+.rec-quick .select2-container--bootstrap4 .select2-selection--single .select2-selection__rendered,
+.rec-fin-pop .select2-container--bootstrap4 .select2-selection--single .select2-selection__rendered { padding-inline: 12px 28px; color: var(--rec-text); font-size: 14px; line-height: 34px; text-align: start; }
+.rec-quick .select2-container--bootstrap4 .select2-selection__placeholder,
+.rec-fin-pop .select2-container--bootstrap4 .select2-selection__placeholder { color: var(--rec-muted); line-height: 34px; }
+.rec-quick .select2-container--bootstrap4 .select2-selection--single .select2-selection__clear { float: left; margin: 0 0 0 20px; background: transparent; color: var(--rec-muted); font-size: 18px; line-height: 34px; }
+.rec-quick .select2-container--bootstrap4 .select2-selection--single .select2-selection__arrow,
+.rec-fin-pop .select2-container--bootstrap4 .select2-selection--single .select2-selection__arrow { top: 0; right: auto; left: 8px; width: 20px; height: 34px; }
+.rec-quick .select2-dropdown,
+.rec-fin-pop .select2-dropdown { z-index: 2600; border: 1px solid var(--rec-brand); background: var(--rec-surface); color: var(--rec-text); box-shadow: var(--rec-shadow-pop); }
+.rec-quick .select2-search__field,
+.rec-fin-pop .select2-search__field { border: 1px solid var(--rec-line); border-radius: 6px; background: var(--rec-surface-2); color: var(--rec-text); }
+.rec-quick .select2-results__option,
+.rec-fin-pop .select2-results__option { background: var(--rec-surface); color: var(--rec-text); font-size: 14px; text-align: start; }
+.rec-quick .select2-container--bootstrap4 .select2-results__option--highlighted,
+.rec-quick .select2-container--bootstrap4 .select2-results__option--highlighted[aria-selected],
+.rec-fin-pop .select2-container--bootstrap4 .select2-results__option--highlighted,
+.rec-fin-pop .select2-container--bootstrap4 .select2-results__option--highlighted[aria-selected] { background: var(--rec-brand); color: #fff; }
+
+/* ---------- تغيير الممول من الجدول ---------- */
+.records-page .rec-fin-cell { display: inline-flex; align-items: center; gap: 6px; }
+.records-page .rec-fin-change { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 1px solid var(--rec-line); border-radius: 6px; background: transparent; color: var(--rec-muted); cursor: pointer; }
+.records-page .rec-fin-change:hover,
+.records-page .rec-fin-change:focus-visible { border-color: var(--rec-brand); color: var(--rec-brand-strong); }
+.rec-fin-pop { position: fixed; z-index: 1040; width: min(360px, calc(100vw - 16px)); padding: 12px; border: 1px solid var(--rec-line); border-radius: 10px; background: var(--rec-surface); color: var(--rec-text); box-shadow: var(--rec-shadow-pop); }
+.rec-fin-pop__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 13.5px; }
+.rec-fin-pop__close { border: 0; background: transparent; color: var(--rec-muted); cursor: pointer; }
+.rec-fin-pop select { width: 100%; }
+/* الجوال: مكان ثابت من اليمين أعلى الشاشة، فيبقى ظاهراً مع لوحة المفاتيح ومهما كان موضع الزر */
+@media (max-width: 575px) {
+    .rec-fin-pop { top: 72px !important; right: 8px; left: auto !important; }
+}

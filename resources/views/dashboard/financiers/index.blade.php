@@ -6,6 +6,7 @@
         'archived' => $archived,
         'types' => \App\Models\Financier::TYPES,
         'userId' => (int) $financierUser->id,
+        'showsCosts' => $showsCosts,
         'languageUrl' => asset('files/Arabic.json'),
         'can' => [
             'update' => $may('update'),
@@ -87,6 +88,10 @@
                         <th>@include('dashboard.records._th-filter', ['col' => 'stage', 'label' => 'المرحلة', 'type' => 'list'])</th>
                         <th>@include('dashboard.records._th-filter', ['col' => 'maneger_name', 'label' => 'المدير', 'type' => 'list'])</th>
                         <th>@include('dashboard.records._th-filter', ['col' => 'amount_ils', 'label' => 'المبلغ ش', 'type' => 'list'])</th>
+                        @if ($showsCosts)
+                            <th>@include('dashboard.records._th-filter', ['col' => 'cost_total', 'label' => 'التكاليف ش', 'type' => 'list', 'emptyOption' => false])</th>
+                            <th>@include('dashboard.records._th-filter', ['col' => 'remaining', 'label' => 'المتبقي ش', 'type' => 'list'])</th>
+                        @endif
                         <th>@include('dashboard.records._th-filter', ['col' => 'number_cases', 'label' => 'عدد الحالات', 'type' => 'list'])</th>
                         <th>@include('dashboard.records._th-filter', ['col' => 'registered_cases', 'label' => 'الحالات المسجلة', 'type' => 'list', 'emptyOption' => false])</th>
                         <th>@include('dashboard.records._th-filter', ['col' => 'done_cases', 'label' => 'الحالات المنفذة', 'type' => 'list', 'emptyOption' => false])</th>
@@ -105,6 +110,10 @@
                         <td></td>
                         <td></td>
                         <td class="text-white rec-num" id="total_amount_ils"></td>
+                        @if ($showsCosts)
+                            <td class="text-white rec-num" id="total_cost_total"></td>
+                            <td class="text-white rec-num" id="total_remaining"></td>
+                        @endif
                         <td class="text-white rec-num" id="total_number_cases"></td>
                         <td class="text-white rec-num" id="total_registered_cases"></td>
                         <td class="text-white rec-num" id="total_done_cases"></td>

@@ -46,6 +46,15 @@
 .fin-page table.dataTable tbody tr > td:nth-child(2):not(.fin-number) { color: var(--rec-text) !important; }
 .fin-page table.dataTable tfoot td.rec-num { text-align: end; }
 .fin-incomplete { margin-inline-start: 6px; font-size: 11.5px; }
+.fin-year { color: var(--rec-muted); font-size: 11.5px; font-weight: 600; }
+.fin-rem { display: inline-block; min-width: 96px; text-align: end; }
+.fin-rem__bar { display: block; height: 5px; margin-top: 3px; border-radius: 999px; background: var(--rec-no-bg); overflow: hidden; }
+.fin-rem__bar i { display: block; height: 100%; border-radius: inherit; background: #1f9d63; }
+.fin-rem--low .fin-rem__bar i { background: #d98c14; }
+.fin-rem--over { color: #b4232a; font-weight: 700; }
+.fin-rem--over .fin-rem__bar i { background: #dc2626; }
+html.rec-dark .fin-rem--over { color: #ff8a8a; }
+.fin-page table.dataTable tfoot td.fin-rem--over { color: #ffb4b4 !important; }
 .fin-page td a.btn-icon.edit_row:hover { text-decoration: none; }
 
 /* ---------- Modals (light and dark) ---------- */
@@ -95,7 +104,7 @@ html.rec-dark .fin-note--danger { color: #ff8a8a; }
 .fin-alloc strong, .fin-alloc small, .fin-alloc em { display: block; }
 .fin-alloc small { font-size: 12px; opacity: .8; }
 .fin-alloc em { font-size: 12px; font-style: normal; font-weight: 700; }
-#fin-allocation-box[hidden] { display: none; }
+#fin-allocation-box[hidden], #fin-number-group[hidden], #fin-alloc-number[hidden] { display: none; }
 
 /* ---------- Numbers without a financier ---------- */
 .fin-orphans .fin-tabs { margin-bottom: 16px; padding-inline: 0; background: transparent; }

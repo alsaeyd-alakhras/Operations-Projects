@@ -36,6 +36,7 @@ class Record extends Model
         'gaza_gov_or_daily' => 'موظف في حكومة غزة أو عامل يومي',
         'mid_income' => 'موظف متوسط الدخل',
         'stable_income' => 'صاحب دخل مستقر وكافٍ',
+        'orphan' => 'يتيم',
     ];
 
     public const FAMILY_BURDENS = [
@@ -80,6 +81,33 @@ class Record extends Model
         self::STAGE_REJECTED => 'records.rejected',
         self::STAGE_ARCHIVED => 'records.archived',
     ];
+
+    /** قيمة اختيار السنة الافتراضية في الجدول: من config('records.default_from_year') فما بعد. */
+    public const YEAR_RECENT = 'recent';
+
+    /** ترتيب التبويبات («تم الرفض» بعد «الأرشيف»)؛ ترتيب STAGES نفسه تعتمد عليه الإحصائيات والبحث. */
+    public const TAB_ORDER = [self::STAGE_NEW, self::STAGE_NOMINATION, self::STAGE_DONE, self::STAGE_ARCHIVED, self::STAGE_REJECTED, self::PAGE_ALL];
+
+    /** أول سنة في العرض الافتراضي؛ 0 = بلا حد. */
+    public static function defaultFromYear(): int
+    {
+        return max(0, (int) config('records.default_from_year'));
+    }
+
+    /** حد العرض الافتراضي: من أول السنة المحددة فما بعد، والحالات بلا تاريخ تبقى ظاهرة. */
+    public function scopeRecent(Builder $query): Builder
+    {
+        $year = self::defaultFromYear();
+        if ($year === 0) {
+            return $query;
+        }
+        $column = $query->getModel()->getTable().'.date';
+
+        // «بلا تاريخ»: NULL أو التاريخ الصفري 0000-00-00 (العمود NOT NULL في المخطط)
+        return $query->where(fn (Builder $q) => $q->where($column, '>=', $year.'-01-01')
+            ->orWhere($column, '<', '1000-01-01')
+            ->orWhereNull($column));
+    }
 
     /** صفحة «الكل»: عرض لكل المراحل معاً، وليست مرحلة (لا تدخل في STAGES ولا في الأعداد). */
     public const PAGE_ALL = 'all';
