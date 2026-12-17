@@ -217,7 +217,7 @@ class RecordStatistics
         $sql = Record::stageSql();
         $rows = $this->aggregate($filters)
             ->selectRaw("records.branch_id as branch_id, {$sql} as record_stage, COUNT(*) as aggregate")
-            ->groupByRaw("records.branch_id, {$sql}")
+            ->groupByRaw('records.branch_id, record_stage')
             ->get();
 
         $stages = array_keys(Record::STAGES);
@@ -413,7 +413,7 @@ class RecordStatistics
         $sums = implode(', ', array_map(fn (string $field) => "COALESCE(SUM(records.{$field}), 0) as {$field}", $fields));
         $rows = $this->aggregate($filters)
             ->selectRaw("{$sql} as record_stage, {$sums}")
-            ->groupByRaw($sql)
+            ->groupByRaw('record_stage')
             ->get()
             ->keyBy('record_stage');
 

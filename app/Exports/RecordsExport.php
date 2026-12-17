@@ -62,13 +62,28 @@ class RecordsExport extends TextSafeValueBinder implements FromArray, WithHeadin
             'nomination_source' => ['جهة الترشيح', 18, 'center'],
         ];
 
-        // عمودا صفحة «الكل» بعد «تمت العملية»
-        if ($this->data->contains(fn ($item) => array_key_exists('page_stage', $item))) {
-            $cols = array_slice($cols, 0, 2, true) + [
-                'page_stage' => ['الصفحة', 14, 'center'],
-                'archive_state' => ['الأرشفة', 14, 'center'],
-            ] + $cols;
-        }
+        $present = fn (array $definitions) => array_filter(
+            $definitions,
+            fn (string $key) => $this->data->contains(fn ($item) => array_key_exists($key, $item)),
+            ARRAY_FILTER_USE_KEY,
+        );
+
+        // «الصفحة» (في «الكل») وأعمدة الإغلاق بعد «تمت العملية»
+        $cols = array_slice($cols, 0, 2, true) + $present([
+            'page_stage' => ['الصفحة', 14, 'center'],
+            'closure_reason_label' => ['سبب الإغلاق', 26, 'text'],
+            'closure_notes' => ['ملاحظة الإغلاق', 32, 'wrap'],
+            'closed_by_name' => ['أغلقها', 18, 'text'],
+            'closed_at_label' => ['تاريخ الإغلاق', 14, 'center'],
+        ]) + $cols;
+
+        // القبض والصرف بعد الاسم
+        $afterName = array_search('name', array_keys($cols), true) + 1;
+        $cols = array_slice($cols, 0, $afterName, true) + $present([
+            'funded_label' => ['قبض المال', 12, 'center'],
+            'paid_label' => ['الصرف', 14, 'center'],
+            'paid_amount' => ['المبلغ المصروف', 16, 'money'],
+        ]) + $cols;
 
         // عمود «الإقرار» لمن يحق له رؤيته فقط (قيمته فارغة لغيره)
         if ($this->data->contains(fn ($item) => ($item['consent'] ?? null) !== null)) {
@@ -286,6 +301,7 @@ class RecordsExport extends TextSafeValueBinder implements FromArray, WithHeadin
             case 'anesthesiologists_share':
             case 'bed':
             case 'private':
+            case 'paid_amount':
                 $v = $get($key);
 
                 return is_numeric($v) ? (float) $v : null;

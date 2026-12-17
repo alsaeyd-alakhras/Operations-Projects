@@ -17,7 +17,7 @@
         'defaultHidden' => $recordUser->defaultHiddenRecordColumns(),
         'canFinancial' => $may('financial'),
         'showPrivate' => \App\Models\Record::showsPrivate(),
-        'defaultYear' => \App\Models\Record::defaultFromYear() ? \App\Models\Record::YEAR_RECENT : 'all',
+        'defaultYear' => \App\Models\Record::defaultFromYear() && ! in_array($stage, \App\Models\Record::ALL_YEARS_STAGES, true) ? \App\Models\Record::YEAR_RECENT : 'all',
         'can' => [
             'update' => $may('update'),
             'delete' => $may('delete'),
@@ -64,6 +64,9 @@
             @include('dashboard.records.partials.tabs')
             @include('dashboard.records.partials.quick-search')
         </div>
+        @if ($stage === \App\Models\Record::STAGE_DONE && ! $recordUser->isBranchUser())
+            @include('dashboard.records.partials.payout')
+        @endif
         {{-- صفحة «الكل» فيها كل الحالات، فلا معنى لـ«موجود في صفحات أخرى» --}}
         @if ($stage !== \App\Models\Record::PAGE_ALL)
             @include('dashboard.records.partials.search-panel')
@@ -94,6 +97,9 @@
     @include('dashboard.records.partials.consent-assets')
     @include('dashboard.records.partials.financier-picker')
     @include('dashboard.records.partials.import-assets')
+    @if ($stage === \App\Models\Record::STAGE_DONE && ! $recordUser->isBranchUser())
+        @include('dashboard.records.partials.payout-assets')
+    @endif
     @if ($stage !== \App\Models\Record::PAGE_ALL)
         @include('dashboard.records.partials.search-assets')
     @endif

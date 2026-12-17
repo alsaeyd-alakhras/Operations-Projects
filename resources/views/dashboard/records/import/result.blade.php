@@ -119,7 +119,7 @@
                         <p class="imp-more">وسجلات أخرى بنفس الرقم، المجموع {{ $duplicate['total'] }}.</p>
                     @endif
                     @if ($duplicate['hiddenArchived'])
-                        <p class="imp-more">{{ $duplicate['hiddenArchived'] }} سجل بنفس الرقم في الأرشيف، وتفاصيله ليست ضمن صلاحياتك.</p>
+                        <p class="imp-more">{{ $duplicate['hiddenArchived'] }} سجل بنفس الرقم ضمن الحالات المغلقة، وتفاصيله ليست ضمن صلاحياتك.</p>
                     @endif
                 </div>
             @endforeach

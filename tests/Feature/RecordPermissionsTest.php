@@ -25,7 +25,7 @@ class RecordPermissionsTest extends TestCase
         $user = $this->makeUser(['records.view', 'records.archive']);
         $record = $this->fullRecord();
 
-        $this->ajaxAs($user)->post(route('records.archivedRow'), ['id' => $record->id, 'type' => 'archived'])->assertForbidden();
+        $this->ajaxAs($user)->post(route('records.archivedRow'), ['id' => $record->id, 'type' => 'archived', 'reason' => 'travelled'])->assertForbidden();
         $this->assertRecordHas($record, ['archived' => 0]);
 
         $archived = $this->fullRecord(['archived' => 1]);
@@ -36,12 +36,12 @@ class RecordPermissionsTest extends TestCase
     public function test_archive_response_carries_no_record_data(): void
     {
         foreach ([$this->makeUser(['records.view', 'records.archived']), $this->makeSuperAdmin()] as $user) {
-            $record = $this->fullRecord();
+            $record = $this->fullRecord(['done' => 0]);
 
-            $this->ajaxAs($user)->post(route('records.archivedRow'), ['id' => $record->id, 'type' => 'archived'])
-                ->assertOk()->assertExactJson(['id' => $record->id, 'archived' => 1] + $this->summary($record, 'archived', 'done'));
+            $this->ajaxAs($user)->post(route('records.archivedRow'), ['id' => $record->id, 'type' => 'archived', 'reason' => 'travelled'])
+                ->assertOk()->assertExactJson(['id' => $record->id, 'archived' => 1] + $this->summary($record, 'archived', 'new'));
             $this->ajaxAs($user)->post(route('records.archivedRow'), ['id' => $record->id, 'type' => 'restore'])
-                ->assertOk()->assertExactJson(['id' => $record->id, 'archived' => 0] + $this->summary($record, 'done', 'archived'));
+                ->assertOk()->assertExactJson(['id' => $record->id, 'archived' => 0] + $this->summary($record, 'new', 'archived'));
         }
     }
 

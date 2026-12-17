@@ -36,7 +36,7 @@ trait RecordColumnAccess
     /** الحقول المالية المحجوبة عن المستخدم الحالي (لا شيء لمن يملك records.financial). */
     protected function deniedFinancialFields(): array
     {
-        return auth()->user()->can('financial', Record::class) ? [] : Record::FINANCIAL_FIELDS;
+        return auth()->user()->can('financial', Record::class) ? [] : [...Record::FINANCIAL_FIELDS, 'paid_amount'];
     }
 
     /** أعمدة الجدول التي لا تُرسل قيمها للمستخدم الحالي (ملف أعمدة مقيّد أو بلا صلاحية مالية). */

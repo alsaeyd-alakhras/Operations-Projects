@@ -90,7 +90,7 @@ class RecordStageTest extends TestCase
         $this->assertSame(['records.*'], $query->getQuery()->columns, 'الاستعلام الأصلي لا يتغير');
 
         $this->actingAs($this->makeUser(['records.view'], ['branch_id' => $branch->id]));
-        $this->assertSame(['new' => 1, 'nomination' => 1, 'done' => 0, 'rejected' => 0, 'archived' => 0], Record::stageCounts());
+        $this->assertSame(['new' => 1, 'nomination' => 1, 'done' => 0, 'completed' => 0, 'rejected' => 0, 'archived' => 0], Record::stageCounts());
     }
 
     public function test_the_stage_report_command_prints_every_page_and_writes_nothing(): void

@@ -54,6 +54,9 @@
         var $link = el('a', 'rec-hit').attr('href', result.url);
         $link.append(el('span', 'rec-hit__page rec-hit__page--' + result.stage, result.stage_label));
         $link.append(el('b', 'rec-hit__name', result.name));
+        if (result.closure_reason_label) {
+            $link.append(el('span', 'rec-hit__detail').append(el('small', '', 'سبب الإغلاق')).append(el('bdi', '', result.closure_reason_label)));
+        }
         DETAILS.forEach(function (detail) {
             var value = result[detail[0]];
             if (value === undefined || value === null || value === '') return;
@@ -67,7 +70,7 @@
 
     function archiveNote(count) {
         return el('p', 'rec-found__note').append(el('i', 'fe fe-lock').attr('aria-hidden', 'true'))
-            .append(el('span', '', 'توجد ' + number(count) + ' نتيجة في الأرشيف، ولا تملك صلاحية عرضه.'));
+            .append(el('span', '', 'توجد ' + number(count) + ' نتيجة ضمن الحالات المغلقة، ولا تملك صلاحية عرضها.'));
     }
 
     // ===== القائمة فوق الجدول =====
@@ -202,7 +205,7 @@
         focusRequest.send({ focus: page.params.focus }, function (json) {
             var found = json.focus;
             if (!found) { focusMessage('هذه الحالة غير موجودة أو غير متاحة لحسابك.'); return; }
-            if (!found.url) { focusMessage('هذه الحالة في الأرشيف، ولا تملك صلاحية عرضه.'); return; }
+            if (!found.url) { focusMessage('هذه الحالة مغلقة، ولا تملك صلاحية عرضها.'); return; }
             if (found.stage === config.stage) { focusMessage('تعذر عرض الحالة، حدّث الصفحة.'); return; }
             focusMessage('الحالة «' + found.name + '» ليست في هذه الصفحة، موجودة في (' + found.stage_label + ').', { url: found.url, label: 'انتقل إليها' });
         }, function () { focusMessage('لا توجد الحالة المطلوبة في هذه الصفحة.'); });

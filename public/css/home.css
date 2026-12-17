@@ -72,6 +72,7 @@
     --st-new: #2a78d6;
     --st-nomination: #eda100;
     --st-done: #1baf7a;
+    --st-completed: #0f766e;
     --st-rejected: #d03b3b;
     --st-archived: #6250d6;
     margin-top: 32px;
@@ -84,6 +85,7 @@ html.rec-dark .st {
     --st-new: #3987e5;
     --st-nomination: #c98500;
     --st-done: #199e70;
+    --st-completed: #2dd4bf;
     --st-rejected: #d03b3b;
     --st-archived: #9085e9;
 }
@@ -139,6 +141,7 @@ a.st-tile:hover, a.st-tile:focus-visible { color: inherit; border-color: var(--r
 .st-dot--new { background: var(--st-new); }
 .st-dot--nomination { background: var(--st-nomination); }
 .st-dot--done { background: var(--st-done); }
+.st-dot--completed { background: var(--st-completed); }
 .st-dot--rejected { background: var(--st-rejected); }
 .st-dot--archived { background: var(--st-archived); }
 

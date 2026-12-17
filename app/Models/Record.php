@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 class Record extends Model
 {
@@ -65,19 +66,24 @@ class Record extends Model
 
     public const STAGE_ARCHIVED = 'archived';
 
-    /** الصفحات الخمس (المفتاح => التسمية) بترتيب عرضها. */
+    /** منفذة، وصُرف للطبيب، وقُبض مبلغها من الممول. */
+    public const STAGE_COMPLETED = 'completed';
+
+    /** صفحات المراحل (المفتاح => التسمية) بترتيب عرضها. */
     public const STAGES = [
         self::STAGE_NEW => 'جديد',
         self::STAGE_NOMINATION => 'الترشيح',
         self::STAGE_DONE => 'تم التنفيذ',
+        self::STAGE_COMPLETED => 'مكتملة',
         self::STAGE_REJECTED => 'تم الرفض',
-        self::STAGE_ARCHIVED => 'الأرشيف',
+        self::STAGE_ARCHIVED => 'مغلقة',
     ];
 
     public const STAGE_ROUTES = [
         self::STAGE_NEW => 'records.index',
         self::STAGE_NOMINATION => 'records.nomination',
         self::STAGE_DONE => 'records.done',
+        self::STAGE_COMPLETED => 'records.completed',
         self::STAGE_REJECTED => 'records.rejected',
         self::STAGE_ARCHIVED => 'records.archived',
     ];
@@ -86,9 +92,12 @@ class Record extends Model
     public const YEAR_RECENT = 'recent';
 
     /** ترتيب التبويبات («تم الرفض» بعد «الأرشيف»)؛ ترتيب STAGES نفسه تعتمد عليه الإحصائيات والبحث. */
-    public const TAB_ORDER = [self::STAGE_NEW, self::STAGE_NOMINATION, self::STAGE_DONE, self::STAGE_ARCHIVED, self::STAGE_REJECTED, self::PAGE_ALL];
+    public const TAB_ORDER = [self::STAGE_NEW, self::STAGE_NOMINATION, self::STAGE_DONE, self::STAGE_COMPLETED, self::STAGE_ARCHIVED, self::STAGE_REJECTED, self::PAGE_ALL];
 
-    /** أول سنة في العرض الافتراضي؛ 0 = بلا حد. */
+    /** صفحات تعرض كل السنوات افتراضياً: «مكتملة» سجلّ منتهٍ، وأغلبه من سنوات سابقة. */
+    public const ALL_YEARS_STAGES = [self::STAGE_COMPLETED];
+
+    /** أول سنة في العرض الافتراضي لصفحة؛ 0 = بلا حد. */
     public static function defaultFromYear(): int
     {
         return max(0, (int) config('records.default_from_year'));
@@ -119,6 +128,34 @@ class Record extends Model
 
     /** عمودا صفحة «الكل»، محسوبان من المرحلة فلا يقيدهما ملف الأعمدة. */
     public const PAGE_ALL_COLUMNS = ['page_stage', 'archive_state'];
+
+    /** أسباب إغلاق الحالة (الأرشيف). «أخرى» تلزمها ملاحظة. */
+    public const CLOSURE_REASONS = [
+        'martyr' => 'استشهاد',
+        'death' => 'وفاة',
+        'done_outside' => 'أُجريت العملية خارج المشروع',
+        'travelled' => 'سافر للعلاج',
+        'not_needed' => 'لم يعد بحاجة للعملية',
+        'unreachable' => 'تعذّر التواصل',
+        'declined' => 'المريض اعتذر أو رفض',
+        'other' => 'أخرى',
+    ];
+
+    public const CLOSURE_OTHER = 'other';
+
+    /** تسمية الحالات المغلقة قبل إلزام السبب. */
+    public const CLOSURE_UNKNOWN_LABEL = 'غير محدد (سابق)';
+
+    /** لا تتغير على حالة صُرف لها إلا بعد إلغاء الصرف. */
+    public const PAID_LOCKED_FIELDS = ['done', 'archived', 'financier_number', 'amount', 'doctor_share', 'doctor'];
+
+    public const PAID_LOCK_MESSAGE = 'الحالة صُرف لها للطبيب، ألغِ الصرف أولاً';
+
+    /** شرائح «تم التنفيذ»: قيمة طلب payment. */
+    public const PAYMENT_FILTERS = [
+        'unpaid' => 'بانتظار الصرف',
+        'paid_unfunded' => 'مصروفة بانتظار القبض',
+    ];
 
     /** حقل «خاص» مخفي حالياً (config/records.php)؛ كل ما يخصه في الواجهة والتقارير يمر من هنا. */
     public static function showsPrivate(): bool
@@ -180,12 +217,74 @@ class Record extends Model
         'distributed' => 'boolean',
         'eligible' => 'boolean',
         'done_at' => 'datetime',
+        'closed_at' => 'datetime',
+        'paid_amount' => 'integer',
         'consent_uploaded_at' => 'datetime',
     ];
 
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);
+    }
+
+    public function disbursement(): BelongsTo
+    {
+        return $this->belongsTo(Disbursement::class);
+    }
+
+    // ===== الإغلاق والصرف والقبض =====
+
+    public function getClosureReasonLabelAttribute(): ?string
+    {
+        if (! $this->isArchived()) {
+            return null;
+        }
+
+        return self::CLOSURE_REASONS[$this->closure_reason] ?? self::CLOSURE_UNKNOWN_LABEL;
+    }
+
+    public function isPaid(): bool
+    {
+        return ! is_null($this->disbursement_id);
+    }
+
+    /** قبض المال من الممول: خيار «دفع المشروع (قبض المال)» على ممول رقم الحالة. */
+    public function isFunded(): bool
+    {
+        return ! blank($this->financier_number) && isset(self::fundedNumbers()[(string) $this->financier_number]);
+    }
+
+    /** أرقام الممولين المقبوضة، مخزنة على التطبيق للطلب الواحد (Financier يمسحها عند أي تغيير). */
+    private static function fundedNumbers(): array
+    {
+        if (! app()->bound('records.funded-numbers')) {
+            app()->instance('records.funded-numbers', Financier::query()->where('push_project', 1)->pluck('financier_number')->flip()->all());
+        }
+
+        return app('records.funded-numbers');
+    }
+
+    public static function forgetFundedNumbers(): void
+    {
+        app()->forgetInstance('records.funded-numbers');
+    }
+
+    /** شرط SQL لقبض المال (نظير isFunded). */
+    public static function fundedSql(string $table = 'records'): string
+    {
+        return "EXISTS (SELECT 1 FROM financiers AS funded WHERE funded.financier_number = {$table}.financier_number AND funded.push_project = 1)";
+    }
+
+    /** شرائح الصرف: قيمة غير معروفة لا تقيّد شيئاً. */
+    public function scopePayment(Builder $query, ?string $payment): Builder
+    {
+        $table = $query->getModel()->getTable();
+
+        return match ($payment) {
+            'unpaid' => $query->whereNull($table.'.disbursement_id'),
+            'paid_unfunded' => $query->whereNotNull($table.'.disbursement_id')->whereRaw('NOT '.self::fundedSql($table)),
+            default => $query,
+        };
     }
 
     public function getEligibleLabelAttribute(): string
@@ -230,6 +329,7 @@ class Record extends Model
     {
         return match (true) {
             $this->isArchived() => self::STAGE_ARCHIVED,
+            $this->isDone() && $this->isPaid() && $this->isFunded() => self::STAGE_COMPLETED,
             $this->isDone() => self::STAGE_DONE,
             $this->managementDecision() === 'rejected' => self::STAGE_REJECTED,
             $this->managementDecision() === 'approved' => self::STAGE_NOMINATION,
@@ -247,6 +347,7 @@ class Record extends Model
     public static function stageSql(string $table = 'records'): string
     {
         return "(CASE WHEN {$table}.archived = 1 THEN 'archived'"
+            ." WHEN {$table}.done = 1 AND {$table}.disbursement_id IS NOT NULL AND ".self::fundedSql($table)." THEN 'completed'"
             ." WHEN {$table}.done = 1 THEN 'done'"
             ." WHEN {$table}.management_status = 'rejected' THEN 'rejected'"
             ." WHEN {$table}.management_status = 'approved' THEN 'nomination'"
@@ -274,7 +375,7 @@ class Record extends Model
         $counts = $query->toBase()->reorder()
             ->select([])
             ->selectRaw($sql.' as record_stage, COUNT(*) as aggregate')
-            ->groupByRaw($sql)
+            ->groupByRaw('record_stage')
             ->pluck('aggregate', 'record_stage');
 
         return collect(self::STAGES)->map(fn ($label, $stage) => (int) ($counts[$stage] ?? 0))->all();
@@ -427,6 +528,21 @@ class Record extends Model
             }
             $record->done_at = $record->done ? now() : null;
             $record->done_by = $record->done ? Auth::id() : null;
+        });
+
+        // المصروف له مقفل: كل طرق الكتابة (النافذة، الجدول، الأرشفة) تمر من هنا
+        static::saving(function (Record $record) {
+            if ($record->exists && ! is_null($record->getOriginal('disbursement_id')) && ! is_null($record->disbursement_id)
+                && $record->isDirty(self::PAID_LOCKED_FIELDS)) {
+                $field = array_key_first(array_intersect_key($record->getDirty(), array_flip(self::PAID_LOCKED_FIELDS)));
+                throw ValidationException::withMessages([$field => self::PAID_LOCK_MESSAGE]);
+            }
+        });
+
+        static::deleting(function (Record $record) {
+            if ($record->isPaid()) {
+                throw ValidationException::withMessages(['disbursement' => self::PAID_LOCK_MESSAGE]);
+            }
         });
 
         // حذف السجل يحذف ملف إقراره

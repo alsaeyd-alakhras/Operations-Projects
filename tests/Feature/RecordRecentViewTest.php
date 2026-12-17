@@ -122,12 +122,12 @@ class RecordRecentViewTest extends TestCase
         $this->assertLessThan(strpos($html, 'js/records/financier.js'), strpos($html, 'js/records/table.js'));
         $this->assertStringContainsString('<option value="'.self::MARK.' عملية">', $html);
         preg_match_all('/class="rec-tab [^"]*"[^>]*data-stage="([a-z]+)"/', $html, $tabs);
-        $this->assertSame(['new', 'nomination', 'done', 'archived', 'rejected', 'all'], $tabs[1]);
+        $this->assertSame(['new', 'nomination', 'done', 'completed', 'archived', 'rejected', 'all'], $tabs[1]);
 
         $limited = $this->makeUser(['records.view']);
         $html = $this->actingAs($limited)->get(route('records.index'))->assertOk()->getContent();
         preg_match_all('/class="rec-tab [^"]*"[^>]*data-stage="([a-z]+)"/', $html, $tabs);
-        $this->assertSame(['new', 'nomination', 'done', 'rejected', 'all'], $tabs[1]);
+        $this->assertSame(['new', 'nomination', 'done', 'completed', 'rejected', 'all'], $tabs[1]);
         $this->assertStringNotContainsString('financier.js', $html);
     }
 

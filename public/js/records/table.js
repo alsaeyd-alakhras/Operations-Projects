@@ -1,4 +1,4 @@
-/* جدول السجلات: الأعمدة، أزرار الصف، الحذف والأرشفة. الترتيب يطابق partials/table.blade.php */
+/* جدول السجلات: الأعمدة، أزرار الصف، الحذف والاستعادة. الترتيب يطابق partials/table.blade.php */
 jQuery(function ($) {
     'use strict';
 
@@ -44,12 +44,25 @@ jQuery(function ($) {
         } });
     }
 
+    // «إغلاق الحالة» أو «استعادة» المغلقة؛ المنفذة زرها معطل بسببه (row.flags.close_block)
+    function closureButton(id, row) {
+        var flags = row.flags || {};
+        function button(cls, attributes, label, icon) {
+            return '<button type="button" class="btn btn-sm p-1 btn-icon text-primary ' + cls + '" data-id="' + id + '" ' + attributes + ' title="' + label + '" aria-label="' + label + '"><i class="fe ' + icon + '"></i></button>';
+        }
+        // حسب الصف لا الصفحة: «الكل» يخلط المغلقة وغيرها
+        if (flags.stage === 'archived') return button('archived_row', 'data-type="restore"', 'استعادة', 'fe-chevrons-up');
+        var reason = RecordsTable.escape(RecordsTable.decode(flags.close_block));
+        if (reason) return button('rec-close-btn is-blocked', 'aria-disabled="true" data-reason="' + reason + '"', reason, 'fe-archive');
+        return button('rec-close-btn', '', 'إغلاق الحالة', 'fe-archive');
+    }
+
     // قرار الإدارة: معطل بسبب المنع لمن يملك الصلاحية
     var management = RecordsTable.managementColumn({
         canManage: can.management, url: urls.management, csrf: config.csrf, showServerError: true, partial: true,
         blockReason: function (row) { return row.flags && !row.flags.can_decide ? row.flags.decision_block : null; },
-        // في صفحتي «تم التنفيذ» والأرشيف السبب نفسه لكل الصفوف فيكفي التلميح
-        blockCaption: function (row) { return row.flags.stage !== 'done' && row.flags.stage !== 'archived'; },
+        // في صفحات «تم التنفيذ» و«مكتملة» و«مغلقة» السبب نفسه لكل الصفوف فيكفي التلميح
+        blockCaption: function (row) { return ['done', 'completed', 'archived'].indexOf(row.flags.stage) === -1; },
         confirmRejection: function (row) { return page.confirmRejection(row); },
         onSaved: function (response) {
             page.reload(); // القرار يغير ما يتاح على الصف («تمت») وقد ينقل الحالة
@@ -109,12 +122,7 @@ jQuery(function ($) {
                 html += '<button class="btn btn-sm p-1 btn-icon text-primary edit_row" data-id="' + data + '" title="تعديل"><i class="fe fe-edit"></i></button>';
             }
             if (!config.isBranchUser) {
-                if (can.archived) {
-                    // حسب الصف لا الصفحة: «الكل» يخلط المؤرشف وغيره
-                    var isArchived = row.flags.stage === 'archived';
-                    var archiveLabel = isArchived ? 'استعادة' : 'أرشفة';
-                    html += '<button class="btn btn-sm p-1 btn-icon text-primary archived_row" data-id="' + (row.archived || data) + '" data-type="' + (isArchived ? 'restore' : 'archived') + '" title="' + archiveLabel + '" aria-label="' + archiveLabel + '"><i class="fe ' + (isArchived ? 'fe-chevrons-up' : 'fe-archive') + '"></i></button>';
-                }
+                if (can.archived) html += closureButton(row.archived || data, row);
                 if (can['delete']) {
                     html += '<button class="btn btn-icon p-1 text-danger delete_row" data-id="' + (row['delete'] || data) + '" title="حذف"><i class="fe fe-trash"></i></button>';
                 }
@@ -125,18 +133,37 @@ jQuery(function ($) {
 
     columns = columns.filter(Boolean); // «خاص» مخفي ما لم يُفعّل
 
-    // صفحة «الكل»: أين الحالة، وهل هي مؤرشفة (بعد «تمت»)
-    var isAll = config.page === 'all';
-    if (isAll) {
-        var chips = { 'new': 'gray', nomination: 'amber', done: 'green', rejected: 'red', archived: 'gray' };
+    // صفحة «الكل»: أين الحالة
+    if (config.page === 'all') {
+        var chips = { 'new': 'gray', nomination: 'amber', done: 'green', completed: 'teal', rejected: 'red', archived: 'gray' };
         columns.splice(2, 0,
             { data: 'flags.stage_label', name: 'page_stage', orderable: false, className: 'text-center', render: function (data, type, row) {
                 return type === 'display' ? '<span class="rec-chip rec-chip--' + chips[row.flags.stage] + '">' + data + '</span>' : data;
-            } },
-            { data: 'flags.stage', name: 'archive_state', orderable: false, className: 'text-center', render: function (data) {
-                return data === 'archived' ? 'مؤرشفة' : 'غير مؤرشفة';
             } });
     }
+
+    // أعمدة الإغلاق والقبض والصرف: الرأس (partials/table.blade.php) يحدد ما يظهر منها لهذه الصفحة وهذا المستخدم
+    function present(definitions) {
+        return definitions.filter(function (column) { return $('#records-table thead th[data-column="' + column.name + '"]').length; });
+    }
+    function insertAfter(name, added) {
+        var at = columns.map(function (column) { return column.name; }).indexOf(name) + 1;
+        Array.prototype.splice.apply(columns, [at, 0].concat(added));
+    }
+    insertAfter(config.page === 'all' ? 'page_stage' : 'name', present([
+        { data: 'closure_reason_label', name: 'closure_reason', orderable: false, className: 'text-center' },
+        plain('closure_notes', { render: RecordsTable.noteRender }),
+        { data: 'closed_by_name', name: 'closed_by', orderable: false },
+        { data: 'closed_at_label', name: 'closed_at', orderable: false, className: 'text-center' }
+    ]));
+    insertAfter('name', present([
+        { data: 'funded_label', name: 'funded', orderable: false, className: 'text-center', render: function (data, type) {
+            if (type !== 'display' || !data) return data || '';
+            return '<span class="rec-chip rec-chip--' + (data === 'نعم' ? 'yes' : 'no') + '">' + data + '</span>';
+        } },
+        { data: 'paid_label', name: 'paid', orderable: false, className: 'text-center' },
+        plain('paid_amount', { className: 'rec-num', render: function (data) { return page.formatNumber(data, 2); } })
+    ]));
 
     var options = {
         archived: config.archived,
@@ -145,7 +172,7 @@ jQuery(function ($) {
         canFinancial: config.canFinancial,
         defaultYear: config.defaultYear,
         optionLabel: function (column, value) { return column === 'financier_number' ? page.financierNumber(value) : value; },
-        financialColumns: ['doctor_share', 'anesthesia', 'anesthesiologists_share', 'bed', 'private'],
+        financialColumns: ['doctor_share', 'anesthesia', 'anesthesiologists_share', 'bed', 'private', 'paid_amount'],
         urls: { index: urls.index, filterOptions: urls.filterOptions },
         languageUrl: config.languageUrl,
         // إظهار/إخفاء الأعمدة يُحفظ لكل صفحة
@@ -154,7 +181,7 @@ jQuery(function ($) {
         params: function () { return $.extend({ stage: config.stage }, page.params); },
         columns: columns
     };
-    if (config.allowedColumns) options.allowedColumns = config.allowedColumns.concat(['page_stage', 'archive_state']);
+    if (config.allowedColumns) options.allowedColumns = config.allowedColumns.concat(['page_stage']);
     page.table = RecordsTable.init(options);
 
     // قوائم قيم الأعمدة تتبع ما يعرضه الجدول: مع أي بحث أو فلتر يشمل الجدول كل السنوات، فتشملها القوائم
@@ -179,12 +206,14 @@ jQuery(function ($) {
             },
             error: function (xhr, status, error) {
                 console.error('AJAX error:', status, error);
-                alert('هنالك خطاء في عملية الحذف.');
+                // رفض السيرفر بسببه (مثل حالة صُرف لها)
+                var errors = xhr.status === 422 && xhr.responseJSON && xhr.responseJSON.errors;
+                alert(errors ? $.map(errors, function (messages) { return messages[0]; }).join(' ') : 'هنالك خطاء في عملية الحذف.');
             }
         });
     });
 
-    // ===== الأرشفة والاسترجاع =====
+    // ===== استعادة المغلقة (الإغلاق ونافذته في stages.js) =====
     $(document).on('click', '.archived_row', function () {
         $.ajax({
             url: urls.archivedRow,

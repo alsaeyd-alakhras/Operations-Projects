@@ -108,7 +108,7 @@ class User extends Authenticatable
             return [];
         }
 
-        return array_values(array_diff(array_keys(ColumnProfile::COLUMNS), $profile->validColumns()));
+        return array_values(array_diff(array_keys(ColumnProfile::COLUMNS), $profile->validColumns(), ColumnProfile::SHOWN_BY_DEFAULT));
     }
 
     public function isBranchUser(): bool

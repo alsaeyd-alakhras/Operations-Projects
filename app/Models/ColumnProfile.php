@@ -45,7 +45,17 @@ class ColumnProfile extends Model
         'notes' => 'ملاحظات',
         'notes_2' => 'ملاحظات ثانوية',
         'user_name' => 'المستخدم',
+        'closure_reason' => 'سبب الإغلاق',
+        'closure_notes' => 'ملاحظة الإغلاق',
+        'closed_by' => 'أغلقها',
+        'closed_at' => 'تاريخ الإغلاق',
+        'funded' => 'قبض المال',
+        'paid' => 'الصرف',
+        'paid_amount' => 'المبلغ المصروف',
     ];
+
+    /** أعمدة تخص صفحات بعينها (الإغلاق، القبض والصرف): لا يخفيها ملف غير مقيّد من العرض الافتراضي. */
+    public const SHOWN_BY_DEFAULT = ['closure_reason', 'closure_notes', 'closed_by', 'closed_at', 'funded', 'paid', 'paid_amount'];
 
     /** مجموعات العرض في نموذج الإنشاء. */
     public const GROUPS = [
@@ -53,10 +63,11 @@ class ColumnProfile extends Model
         'مالية' => ['amount', 'doctor_share', 'anesthesia', 'anesthesiologists_share', 'bed', 'private'],
         'توزيع واجتماعية' => ['address', 'displacement_address', 'displacement_status', 'income_status', 'family_burden', 'distributed'],
         'ملاحظات' => ['notes', 'notes_2', 'user_name'],
+        'الإغلاق والصرف' => ['closure_reason', 'closure_notes', 'closed_by', 'closed_at', 'funded', 'paid', 'paid_amount'],
     ];
 
-    /** أعمدة لا يراها مستخدم الفرع أبداً مهما كان ملفه: المالية وملف الإقرار. */
-    public const BRANCH_FORBIDDEN = ['amount', 'doctor_share', 'anesthesia', 'anesthesiologists_share', 'bed', 'private', 'consent'];
+    /** أعمدة لا يراها مستخدم الفرع أبداً مهما كان ملفه: المالية وملف الإقرار والقبض والصرف. */
+    public const BRANCH_FORBIDDEN = ['amount', 'doctor_share', 'anesthesia', 'anesthesiologists_share', 'bed', 'private', 'consent', 'funded', 'paid', 'paid_amount'];
 
     /** مفاتيح بيانات DataTables/التصدير التي يجب تفريغها عند منع العمود. */
     public const DATA_KEYS = [
@@ -69,6 +80,11 @@ class ColumnProfile extends Model
         'family_burden' => ['family_burden', 'family_burden_label'],
         'distributed' => ['distributed', 'distributed_label'],
         'nomination_source' => ['nomination_source', 'nomination_source_label'],
+        'closure_reason' => ['closure_reason', 'closure_reason_label'],
+        'closed_by' => ['closed_by', 'closed_by_name'],
+        'closed_at' => ['closed_at', 'closed_at_label'],
+        'funded' => ['funded_label'],
+        'paid' => ['paid_label', 'paid_on_sql', 'disbursement_id'],
         'consent' => ['consent', 'consent_url', 'consent_upload_url', 'consent_name', 'consent_path', 'consent_uploaded_at', 'consent_uploaded_by'],
     ];
 

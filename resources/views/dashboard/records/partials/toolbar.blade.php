@@ -14,7 +14,7 @@
     <div class="dropdown-menu dropdown-menu-right rec-menu records-search-menu">
         <label for="records-year">السنة</label>
         <select id="records-year" class="form-control">
-            @if (\App\Models\Record::defaultFromYear())
+            @if (\App\Models\Record::defaultFromYear() && ! in_array($stage, \App\Models\Record::ALL_YEARS_STAGES, true))
                 <option value="{{ \App\Models\Record::YEAR_RECENT }}" selected>{{ \App\Models\Record::defaultFromYear() }} وما بعد</option>
             @endif
             <option value="all">الكل</option>

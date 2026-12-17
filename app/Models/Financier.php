@@ -37,7 +37,7 @@ class Financier extends Model
     /** أعلام المشروع (العمود => التسمية) بترتيب عرضها. */
     public const FLAGS = [
         'completion_project' => 'إنتهاء المشروع',
-        'push_project' => 'دفع المشروع',
+        'push_project' => 'دفع المشروع (قبض المال)',
         'project_distribution' => 'توزيع المشروع',
         'project_archive' => 'أرشفة المشروع',
     ];
@@ -117,6 +117,10 @@ class Financier extends Model
 
     protected static function booted(): void
     {
+        // القبض يُقرأ من هنا: أي تغيير يمسح ما خُزّن للطلب
+        static::saved(fn () => Record::forgetFundedNumbers());
+        static::deleted(fn () => Record::forgetFundedNumbers());
+
         // حذف الممول يحذف مرفقه
         static::deleted(function (Financier $financier) {
             if ($financier->attachment_path) {

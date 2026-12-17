@@ -17,7 +17,7 @@ use Illuminate\Validation\ValidationException;
  */
 class RecordWorkflow
 {
-    public const REASON_ARCHIVED = 'الحالة مؤرشفة، استعدها أولاً';
+    public const REASON_ARCHIVED = 'الحالة مغلقة، استعدها أولاً';
 
     public const REASON_DONE_LOCKS_DECISION = 'ألغِ «تمت» قبل تغيير قرار الإدارة';
 
@@ -63,7 +63,59 @@ class RecordWorkflow
 
     public static function unmarkDoneBlock(Record $record): ?string
     {
-        return $record->isArchived() ? self::REASON_ARCHIVED : null;
+        return match (true) {
+            $record->isArchived() => self::REASON_ARCHIVED,
+            $record->isPaid() => Record::PAID_LOCK_MESSAGE,
+            default => null,
+        };
+    }
+
+    public const REASON_DONE_CANNOT_CLOSE = 'ألغِ «تمت» قبل إغلاق الحالة';
+
+    public const REASON_CLOSURE_NEEDS_REASON = 'سبب الإغلاق مطلوب';
+
+    public const REASON_CLOSURE_NEEDS_NOTES = 'اكتب ملاحظة توضح السبب';
+
+    /** الإغلاق لما انتهى دون تنفيذ من المشروع؛ المنفذة تكتمل بالقبض والصرف. */
+    public static function closeBlock(Record $record): ?string
+    {
+        return match (true) {
+            $record->isArchived() => self::REASON_ARCHIVED,
+            $record->isDone() => self::REASON_DONE_CANNOT_CLOSE,
+            default => null,
+        };
+    }
+
+    /** إغلاق الحالة بسبب ويحفظ (الصلاحية يفحصها المتحكم: records.archived). @throws ValidationException */
+    public function close(Record $record, ?string $reason, ?string $notes, User $user): Record
+    {
+        $this->block('closure_reason', self::closeBlock($record));
+        if (blank($reason)) {
+            $this->fail('closure_reason', self::REASON_CLOSURE_NEEDS_REASON);
+        }
+        if (! array_key_exists($reason, Record::CLOSURE_REASONS)) {
+            $this->fail('closure_reason', self::REASON_UNKNOWN_VALUE);
+        }
+        if ($reason === Record::CLOSURE_OTHER && $this->text($notes) === '') {
+            $this->fail('closure_notes', self::REASON_CLOSURE_NEEDS_NOTES);
+        }
+        $record->forceFill([
+            'archived' => 1,
+            'closure_reason' => $reason,
+            'closure_notes' => $this->text($notes) === '' ? null : $this->text($notes),
+            'closed_at' => now(),
+            'closed_by' => $user->id,
+        ])->save();
+
+        return $record;
+    }
+
+    /** استعادة حالة مغلقة إلى صفحتها المحسوبة. */
+    public function reopen(Record $record): Record
+    {
+        $record->forceFill(['archived' => 0, 'closure_reason' => null, 'closure_notes' => null, 'closed_at' => null, 'closed_by' => null])->save();
+
+        return $record;
     }
 
     /**
@@ -207,7 +259,9 @@ class RecordWorkflow
             'stage_label' => $record->stage_label,
             'can_mark_done' => $mayDone && ! $done && $doneBlock === null,
             'can_unmark_done' => $mayDone && $done && $doneBlock === null,
-            'done_block' => $doneBlock,
+            // سبب القفل قد يذكر الصرف، ومستخدم الفرع لا يرى منه شيئاً (ولا يملك «تمت» أصلاً)
+            'done_block' => $user->isBranchUser() ? null : $doneBlock,
+            'close_block' => self::closeBlock($record),
             'can_decide' => $mayDecide && $decisionBlock === null,
             'decision_block' => $decisionBlock,
             'can_reply' => $user->isBranchUser() && self::branchReplyBlock($record) === null,

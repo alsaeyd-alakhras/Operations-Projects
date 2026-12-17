@@ -37,8 +37,8 @@
                 @php
                     $navUser = auth()->user();
                     $kwArchived = request()->routeIs('kuwaiti-cases.index') && request()->boolean('archived');
-                    // صفحات السجلات الخمس بترتيبها ثم «الكل»؛ الأرشيف بصلاحيته
-                    $stageIcons = ['new' => 'fe-inbox', 'nomination' => 'fe-user-check', 'done' => 'fe-check-circle', 'rejected' => 'fe-x-circle', 'archived' => 'fe-archive', 'all' => 'fe-list'];
+                    // صفحات السجلات بترتيبها ثم «الكل»؛ المغلقة بصلاحيتها
+                    $stageIcons = ['new' => 'fe-inbox', 'nomination' => 'fe-user-check', 'done' => 'fe-check-circle', 'completed' => 'fe-award', 'rejected' => 'fe-x-circle', 'archived' => 'fe-archive', 'all' => 'fe-list'];
                     $yafaItems = [];
                     foreach (\App\Models\Record::PAGE_LABELS as $stageKey => $stageLabel) {
                         if ($navUser->can($stageKey === \App\Models\Record::STAGE_ARCHIVED ? 'archive' : 'view', \App\Models\Record::class)) {
@@ -48,6 +48,7 @@
                     }
                     $yafaLists = array_values(array_filter([
                         $navUser->can('view', \App\Models\Financier::class) ? ['label' => 'الممولين', 'icon' => 'fe-dollar-sign', 'url' => route('financiers.index'), 'active' => request()->routeIs('financiers.*')] : null,
+                        \App\Services\DisbursementService::userMayDisburse($navUser) ? ['label' => 'دفعات الصرف', 'icon' => 'fe-credit-card', 'url' => route('disbursements.index'), 'active' => request()->routeIs('disbursements.*')] : null,
                         $navUser->can('view', \App\Models\Doctor::class) ? ['label' => 'الأطباء', 'icon' => 'fe-plus-square', 'url' => route('doctors.index'), 'active' => request()->routeIs('doctors.*')] : null,
                     ]));
                     // فاصل بين صفحات الحالات وقوائم يافا

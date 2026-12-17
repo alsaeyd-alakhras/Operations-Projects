@@ -1,4 +1,14 @@
 {{-- ترتيب خلايا thead و tfoot يطابق مصفوفة الأعمدة في public/js/records/table.js --}}
+@php
+    // أعمدة الإغلاق والقبض والصرف: لصفحاتها ولمن تحق له؛ table.js يتبع ما يُرسم هنا (data-column)
+    $viewer = auth()->user();
+    $viewerColumns = $viewer->allowedRecordColumns();
+    $allowedColumn = fn (string $column) => $viewerColumns === null || in_array($column, $viewerColumns, true);
+    $closureColumns = in_array($stage, [\App\Models\Record::STAGE_ARCHIVED, \App\Models\Record::PAGE_ALL], true) && $viewer->can('archive', \App\Models\Record::class)
+        ? array_values(array_filter(['closure_reason', 'closure_notes', 'closed_by', 'closed_at'], $allowedColumn)) : [];
+    $paymentColumns = in_array($stage, [\App\Models\Record::STAGE_DONE, \App\Models\Record::STAGE_COMPLETED, \App\Models\Record::PAGE_ALL], true) && ! $viewer->isBranchUser()
+        ? array_values(array_filter(['funded', 'paid', 'paid_amount'], fn (string $column) => $allowedColumn($column) && ($column !== 'paid_amount' || $viewer->can('financial', \App\Models\Record::class)))) : [];
+@endphp
 <table id="records-table" class="table table-striped table-hover sticky" style="width:100%">
 <thead>
 <tr>
@@ -6,10 +16,14 @@
 <th>@include('dashboard.records._th-filter', ['col' => 'done', 'label' => 'تمت', 'type' => 'bool'])</th>
 @if ($stage === \App\Models\Record::PAGE_ALL)
 <th>@include('dashboard.records._th-filter', ['col' => 'page_stage', 'label' => 'الصفحة', 'type' => 'enum', 'options' => \App\Models\Record::STAGES, 'emptyOption' => false])</th>
-<th>@include('dashboard.records._th-filter', ['col' => 'archive_state', 'label' => 'الأرشفة', 'type' => 'enum', 'options' => ['0' => 'غير مؤرشفة', '1' => 'مؤرشفة'], 'emptyOption' => false])</th>
+@include('dashboard.records.partials.closure-th')
 @endif
 <th>@include('dashboard.records._th-filter', ['col' => 'date', 'label' => 'التاريخ', 'type' => 'date'])</th>
 <th class="sticky">@include('dashboard.records._th-filter', ['col' => 'name', 'label' => 'اسم المريض', 'type' => 'list'])</th>
+@if ($stage === \App\Models\Record::STAGE_ARCHIVED)
+@include('dashboard.records.partials.closure-th')
+@endif
+@include('dashboard.records.partials.payment-th')
 <th>@include('dashboard.records._th-filter', ['col' => 'financier', 'label' => 'اسم الممول', 'type' => 'list'])</th>
 <th>@include('dashboard.records._th-filter', ['col' => 'financier_number', 'label' => 'رقم الممول', 'type' => 'list'])</th>
 <th>@include('dashboard.records._th-filter', ['col' => 'age', 'label' => 'العمر', 'type' => 'range'])</th>
@@ -50,10 +64,14 @@
 <td></td>
 @if ($stage === \App\Models\Record::PAGE_ALL)
 <td></td>
-<td></td>
+{!! str_repeat('<td></td>', count($closureColumns)) !!}
 @endif
 <td></td>
 <td class='sticky text-right'>المجموع</td>
+@if ($stage === \App\Models\Record::STAGE_ARCHIVED)
+{!! str_repeat('<td></td>', count($closureColumns)) !!}
+@endif
+{!! str_repeat('<td></td>', count($paymentColumns)) !!}
 <td></td>
 <td></td>
 <td></td>

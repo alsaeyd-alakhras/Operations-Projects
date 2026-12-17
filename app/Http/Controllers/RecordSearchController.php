@@ -12,7 +12,7 @@ use Illuminate\Http\Request;
 /**
  * «موجود في صفحات أخرى» (خطة 2.2): أين توجد الحالة التي يُبحث عنها خارج الصفحة الحالية.
  * بقيد الفرع، ولا يطابق ولا يرجع إلا الأعمدة المسموحة، وبدون records.archive
- * لا يُقال عن حالات الأرشيف إلا عددها.
+ * لا يُقال عن الحالات المغلقة إلا عددها.
  */
 class RecordSearchController extends Controller
 {
@@ -92,7 +92,7 @@ class RecordSearchController extends Controller
         $columns = array_values(array_filter(self::DETAIL_COLUMNS, fn (string $column) => $this->columnAllowed($column)));
         $records = Record::query()
             ->whereIn('records.id', array_keys($shown))
-            ->get(array_merge(['id', 'name'], $columns))
+            ->get(array_merge(['id', 'name', 'archived', 'closure_reason'], $columns))
             ->keyBy('id');
 
         $results = [];
@@ -103,6 +103,10 @@ class RecordSearchController extends Controller
             $row = ['id' => $id, 'name' => $record->name];
             foreach ($columns as $column) {
                 $row[$column] = $record->{$column};
+            }
+            // المغلقة لا تصل هنا إلا لمن يملك records.archive
+            if ($stage === Record::STAGE_ARCHIVED && $this->columnAllowed('closure_reason')) {
+                $row['closure_reason_label'] = $record->closure_reason_label;
             }
             $results[] = $row + $this->place($id, $stage);
         }

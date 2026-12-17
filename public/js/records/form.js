@@ -736,7 +736,7 @@ jQuery(function ($) {
             data: { patient_ID: id, ignore: state.mode === 'edit' ? record.id : '' }
         });
     }
-    function archivedNote(count) { return 'يوجد ' + count + ' سجل في الأرشيف لا تملك صلاحية عرضه.'; }
+    function archivedNote(count) { return 'يوجد ' + count + ' سجل ضمن الحالات المغلقة لا تملك صلاحية عرضه.'; }
 
     // تنبيه مبكر تحت رقم الهوية، قبل تعبئة بقية النموذج
     function refreshDuplicateHint(finished) {
@@ -840,7 +840,7 @@ jQuery(function ($) {
         $('#addRecord').remove();
         $('#update').remove();
         $('#recordFormTitle').text(editing ? 'تعديل السجل' : 'إضافة سجل جديد');
-        // المكتب بعد قرار الإدارة أو «تمت» أو الأرشفة: مشاهدة فقط
+        // المكتب بعد قرار الإدارة أو «تمت» أو الإغلاق: مشاهدة فقط
         if (!(editing && config.isBranchUser && state.workflow.reply_block && !config.can.management)) {
             $('#btns_form').append(editing
                 ? '<button type="button" id="update" class="btn rec-btn rec-btn--primary" title="Ctrl + Enter"><i class="fe fe-check"></i> حفظ التعديلات</button>'

@@ -26,7 +26,7 @@ class RecordConsentController extends Controller
     /** الامتدادات المقبولة في اسم الملف المرفوع. */
     public const EXTENSIONS = UploadedDocument::EXTENSIONS;
 
-    public const REASON_ARCHIVED = 'لا يمكن رفع ملف الإقرار لحالة في الأرشيف.';
+    public const REASON_ARCHIVED = 'لا يمكن رفع ملف الإقرار لحالة مغلقة.';
 
     public const REASON_FORBIDDEN = 'ليست لديك صلاحية رفع ملف الإقرار.';
 

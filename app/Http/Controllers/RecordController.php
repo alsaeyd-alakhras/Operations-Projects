@@ -46,19 +46,25 @@ class RecordController extends Controller
         return $this->listing($request, Record::STAGE_DONE);
     }
 
+    /** صفحة «مكتملة»: منفذة ومصروفة ومقبوضة. */
+    public function completed(Request $request)
+    {
+        return $this->listing($request, Record::STAGE_COMPLETED);
+    }
+
     /** صفحة «تم الرفض». */
     public function rejected(Request $request)
     {
         return $this->listing($request, Record::STAGE_REJECTED);
     }
 
-    /** صفحة «الأرشيف». */
+    /** صفحة «مغلقة». */
     public function archived(Request $request)
     {
         return $this->listing($request, Record::STAGE_ARCHIVED);
     }
 
-    /** صفحة «الكل»: كل المراحل معاً، والأرشيف لمن يملك صلاحيته فقط. */
+    /** صفحة «الكل»: كل المراحل معاً، والمغلقة لمن يملك صلاحيتها فقط. */
     public function all(Request $request)
     {
         return $this->listing($request, Record::PAGE_ALL);
@@ -95,6 +101,11 @@ class RecordController extends Controller
                     ->addColumn('management_status_label', fn ($record) => $record->management_status_label)
                     ->addColumn('management_notes', fn ($record) => $record->management_notes)
                     ->addColumn('nomination_source_label', fn ($record) => $record->nomination_source_label)
+                    // الإغلاق والقبض والصرف (closed_by_name من الاستعلام نفسه)
+                    ->addColumn('closure_reason_label', fn ($record) => $record->closure_reason_label)
+                    ->addColumn('closed_at_label', fn ($record) => $record->closed_at?->format('Y-m-d'))
+                    ->addColumn('funded_label', fn ($record) => $this->fundedLabel($record))
+                    ->addColumn('paid_label', fn ($record) => $this->paidLabel($record))
                     // ما يحق للمستخدم على الصف (أزرار «تمت» وقرار الإدارة) مع سبب المنع
                     ->addColumn('flags', fn ($record) => RecordWorkflow::rowFlags($record, $user))
                     ->addColumn('rejection', fn ($record) => $this->rejectionInfo($record))
@@ -214,8 +225,9 @@ class RecordController extends Controller
         $stage = $this->requestStage($request);
         $this->authorizeStage($stage);
         $column = $request->string('column')->toString();
-        // عمودا «الكل» خياراتهما ثابتة في الواجهة
-        if (! array_key_exists($column, $this->filterableColumns()) || in_array($column, Record::PAGE_ALL_COLUMNS, true) || ! $this->columnAllowed($column)) {
+        // أعمدة خياراتها ثابتة في الواجهة
+        $static = [...Record::PAGE_ALL_COLUMNS, 'closure_reason', 'funded', 'paid'];
+        if (! array_key_exists($column, $this->filterableColumns()) || in_array($column, $static, true) || ! $this->columnAllowed($column)) {
             return response()->json(['values' => [], 'truncated' => false]);
         }
 
@@ -228,7 +240,7 @@ class RecordController extends Controller
         $expr = $this->columnExpression($column);
         $query = $this->pageQuery($stage);
         // q هنا نص البحث داخل قيم العمود، وليس البحث العام
-        $this->applyRecordFilters($query, $request, withTerm: false);
+        $this->applyRecordFilters($query, $request, $stage, withTerm: false);
         $query->whereNotNull($expr)->where($expr, '<>', '');
         if ($request->filled('q')) {
             RecordSearch::like($query, $column, $expr, $request->input('q'));
@@ -274,14 +286,46 @@ class RecordController extends Controller
 
         $rows = $this->recordRows($records);
         if ($stage === Record::PAGE_ALL) {
-            $rows = $rows->map(fn (array $row, int $index) => $row + [
-                'page_stage' => $records[$index]->stage_label,
-                'archive_state' => $records[$index]->isArchived() ? 'مؤرشفة' : 'غير مؤرشفة',
-            ]);
+            $rows = $rows->map(fn (array $row, int $index) => $row + ['page_stage' => $records[$index]->stage_label]);
         }
 
         // تفريغ الأعمدة غير المسموحة لملف الأعمدة المقيّد
-        return $this->stripRows($rows);
+        return $this->dropLifecycleKeys($this->stripRows($rows), $stage);
+    }
+
+    /** أعمدة الإغلاق والصرف تُصدَّر حيث لها معنى ولمن تحق له فقط؛ وجود المفتاح هو ما يضيف العمود للملف. */
+    private function dropLifecycleKeys(Collection $rows, string $stage): Collection
+    {
+        $closure = in_array($stage, [Record::STAGE_ARCHIVED, Record::PAGE_ALL], true) && auth()->user()->can('archive', Record::class);
+        $payment = in_array($stage, [Record::STAGE_DONE, Record::STAGE_COMPLETED, Record::PAGE_ALL], true);
+        $drop = [];
+        foreach (['closure_reason_label' => 'closure_reason', 'closure_notes' => 'closure_notes', 'closed_by_name' => 'closed_by', 'closed_at_label' => 'closed_at'] as $key => $column) {
+            if (! $closure || ! $this->columnAllowed($column)) {
+                $drop[] = $key;
+            }
+        }
+        foreach (['funded_label' => 'funded', 'paid_label' => 'paid', 'paid_amount' => 'paid_amount'] as $key => $column) {
+            if (! $payment || ! $this->columnAllowed($column)) {
+                $drop[] = $key;
+            }
+        }
+
+        return $rows->map(fn (array $row) => array_diff_key($row, array_flip($drop)));
+    }
+
+    private function fundedLabel(Record $record): string
+    {
+        return $record->isFunded() ? 'نعم' : 'لا';
+    }
+
+    /** تاريخ دفعة الصرف (paid_on_sql من الاستعلام)، أو «لم يُصرف». */
+    private function paidLabel(Record $record): string
+    {
+        if (! $record->isPaid()) {
+            return 'لم يُصرف';
+        }
+
+        return $record->paid_on_sql ? Carbon::parse($record->paid_on_sql)->format('Y-m-d') : 'مصروف';
     }
 
     /** حصر الاستعلام بحالات الصفحة. */
@@ -305,14 +349,27 @@ class RecordController extends Controller
     private function filteredRecordsQuery(Request $request, string $stage): Builder
     {
         $query = $this->pageQuery($stage)
-            ->select('records.*', 'financiers.name as financier_name', 'branches.name as branch_name_sql');
+            ->select('records.*', 'financiers.name as financier_name', 'branches.name as branch_name_sql')
+            // استعلامات فرعية لا ربط: لا تلتبس أسماء الأعمدة، ولا استعلام لكل صف
+            ->selectRaw('(SELECT users.name FROM users WHERE users.id = records.closed_by) as closed_by_name')
+            ->selectRaw('(SELECT disbursements.paid_on FROM disbursements WHERE disbursements.id = records.disbursement_id) as paid_on_sql');
 
-        $this->applyRecordFilters($query, $request);
+        $this->applyRecordFilters($query, $request, $stage);
         return $query->orderBy('records.date')->orderBy('records.id');
     }
 
-    private function applyRecordFilters(Builder $query, Request $request, bool $withTerm = true): void
+    /** حالات «تم التنفيذ» المطابقة لفلاتر الجدول الحالية (للصرف الجماعي)، بقيد الفرع وملف الأعمدة. */
+    public function selectionQuery(Request $request): Builder
     {
+        return $this->filteredRecordsQuery($this->filtersRequest($request), Record::STAGE_DONE);
+    }
+
+    private function applyRecordFilters(Builder $query, Request $request, string $stage, bool $withTerm = true): void
+    {
+        // شرائح الصرف تكشف حالة الصرف، فليست لمستخدم الفرع
+        if (is_string($request->input('payment')) && ! auth()->user()->isBranchUser()) {
+            $query->payment($request->input('payment'));
+        }
         $year = $request->input('year');
         if ($request->filled('year') && ! in_array($year, ['all', Record::YEAR_RECENT], true)) {
             $query->whereYear('records.date', (int) $request->input('year'));
@@ -332,7 +389,7 @@ class RecordController extends Controller
 
         // حد العرض الافتراضي يسقط مع أي بحث مقصود: نص، حالة واحدة، فترة، أو فلتر عمود مطبق فعلاً.
         // (q في قوائم قيم الأعمدة هو البحث داخل القائمة، وهو بحث أيضاً)
-        if ($year === Record::YEAR_RECENT && ! $filtered && ! $request->filled('q') && ! $request->filled('focus') && ! $this->hasRange($request)) {
+        if ($year === Record::YEAR_RECENT && ! in_array($stage, Record::ALL_YEARS_STAGES, true) && ! $filtered && ! $request->filled('q') && ! $request->filled('focus') && ! $this->hasRange($request)) {
             $query->recent();
         }
     }
@@ -364,6 +421,41 @@ class RecordController extends Controller
                 $stages = array_values(array_intersect(array_keys(Record::STAGES), (array) ($filter['values'] ?? $filter['value'] ?? [])));
                 if ($stages) {
                     $query->whereIn(DB::raw(Record::stageSql()), $stages);
+                    $applied = true;
+                }
+                continue;
+            }
+            // سبب الإغلاق للمغلقة فقط، و«غير محدد» ما أُغلق قبل إلزام السبب
+            if ($column === 'closure_reason') {
+                $reasons = array_keys(Record::CLOSURE_REASONS);
+                $selected = array_map('strval', (array) ($filter['values'] ?? $filter['value'] ?? []));
+                $known = array_values(array_intersect($selected, $reasons));
+                $unknown = in_array('unknown', $selected, true);
+                if ($known || $unknown) {
+                    $query->where('records.archived', 1)->where(function (Builder $q) use ($known, $unknown, $reasons) {
+                        if ($known) {
+                            $q->orWhereIn('records.closure_reason', $known);
+                        }
+                        if ($unknown) {
+                            $q->orWhereNull('records.closure_reason')->orWhereNotIn('records.closure_reason', $reasons);
+                        }
+                    });
+                    $applied = true;
+                }
+                continue;
+            }
+            // القبض والصرف ليسا عمودين مخزنين بنعم/لا
+            if ($column === 'funded' || $column === 'paid') {
+                $selected = array_values(array_unique(array_intersect(array_map('strval', (array) ($filter['values'] ?? $filter['value'] ?? [])), ['0', '1'])));
+                if (count($selected) === 1) {
+                    $yes = $selected[0] === '1';
+                    if ($column === 'funded') {
+                        $query->whereRaw(($yes ? '' : 'NOT ').Record::fundedSql());
+                    } elseif ($yes) {
+                        $query->whereNotNull('records.disbursement_id');
+                    } else {
+                        $query->whereNull('records.disbursement_id');
+                    }
                     $applied = true;
                 }
                 continue;
@@ -413,7 +505,7 @@ class RecordController extends Controller
 
     private function filterableColumns(): array
     {
-        $columns = ['name' => 'list', 'financier_number' => 'list', 'address' => 'list', 'displacement_address' => 'list', 'patient_ID' => 'list', 'operation' => 'list', 'doctor' => 'list', 'anesthesia' => 'list', 'user_name' => 'list', 'financier' => 'list', 'phone_number1' => 'list', 'phone_number2' => 'list', 'amount' => 'list', 'doctor_share' => 'list', 'anesthesiologists_share' => 'list', 'bed' => 'list', 'private' => 'list', 'notes' => 'list', 'notes_2' => 'list', 'branch_name' => 'list', 'branch_notes' => 'list', 'management_status' => 'management_status', 'management_notes' => 'list', 'nomination_source' => 'nomination_source', 'displacement_status' => 'displacement_status', 'income_status' => 'income_status', 'family_burden' => 'family_burden', 'done' => 'boolean', 'distributed' => 'boolean', 'eligible' => 'boolean', 'page_stage' => 'stage', 'archive_state' => 'boolean'];
+        $columns = ['name' => 'list', 'financier_number' => 'list', 'address' => 'list', 'displacement_address' => 'list', 'patient_ID' => 'list', 'operation' => 'list', 'doctor' => 'list', 'anesthesia' => 'list', 'user_name' => 'list', 'financier' => 'list', 'phone_number1' => 'list', 'phone_number2' => 'list', 'amount' => 'list', 'doctor_share' => 'list', 'anesthesiologists_share' => 'list', 'bed' => 'list', 'private' => 'list', 'notes' => 'list', 'notes_2' => 'list', 'branch_name' => 'list', 'branch_notes' => 'list', 'management_status' => 'management_status', 'management_notes' => 'list', 'nomination_source' => 'nomination_source', 'displacement_status' => 'displacement_status', 'income_status' => 'income_status', 'family_burden' => 'family_burden', 'done' => 'boolean', 'distributed' => 'boolean', 'eligible' => 'boolean', 'page_stage' => 'stage', 'archive_state' => 'boolean', 'closure_reason' => 'closure_reason', 'funded' => 'boolean', 'paid' => 'boolean'];
         if (! Record::showsPrivate()) {
             unset($columns['private']);
         }
@@ -483,7 +575,14 @@ class RecordController extends Controller
             unset($counts[Record::STAGE_ARCHIVED]);
         }
 
-        return $counts + [Record::PAGE_ALL => array_sum($counts)];
+        // «الكل» يطابق جدوله (بحد العرض)، ثم الصفحات التي تعرض كل السنوات بعددها الكامل
+        $all = array_sum($counts);
+        $full = Record::stageCounts();
+        foreach (Record::ALL_YEARS_STAGES as $stage) {
+            $counts[$stage] = $full[$stage];
+        }
+
+        return $counts + [Record::PAGE_ALL => $all];
     }
 
     private function recordYears(string $stage): array
@@ -495,7 +594,7 @@ class RecordController extends Controller
     {
         $filters = $request->input('filters', []);
         if (is_string($filters)) $filters = json_decode($filters, true);
-        return Request::create('/', 'GET', array_merge($request->only(['year', 'q', 'from_date', 'to_date', 'from_age', 'to_age', 'focus']), ['filters' => $filters ?: []]));
+        return Request::create('/', 'GET', array_merge($request->only(['year', 'q', 'from_date', 'to_date', 'from_age', 'to_age', 'focus', 'payment']), ['filters' => $filters ?: []]));
     }
 
     private function recordRows(Collection $records): Collection
@@ -503,7 +602,7 @@ class RecordController extends Controller
         $user = auth()->user();
 
         return $records->values()->map(function (Record $record, int $index) use ($user) {
-            return array_merge($record->toArray(), ['DT_RowIndex' => $index + 1, 'financier' => $record->financier_name, 'branch_name' => $record->branch_name_sql, 'displacement_status_label' => $record->displacement_status_label, 'income_status_label' => $record->income_status_label, 'family_burden_label' => $record->family_burden_label, 'distributed_label' => $record->distributed_label, 'eligible_label' => $record->eligible_label, 'management_status_label' => $record->management_status_label, 'nomination_source_label' => $record->nomination_source_label, 'consent' => $record->consentRowData($user)['consent']]);
+            return array_merge($record->toArray(), ['DT_RowIndex' => $index + 1, 'financier' => $record->financier_name, 'branch_name' => $record->branch_name_sql, 'displacement_status_label' => $record->displacement_status_label, 'income_status_label' => $record->income_status_label, 'family_burden_label' => $record->family_burden_label, 'distributed_label' => $record->distributed_label, 'eligible_label' => $record->eligible_label, 'management_status_label' => $record->management_status_label, 'nomination_source_label' => $record->nomination_source_label, 'closure_reason_label' => $record->closure_reason_label, 'closed_at_label' => $record->closed_at?->format('Y-m-d'), 'funded_label' => $this->fundedLabel($record), 'paid_label' => $this->paidLabel($record), 'consent' => $record->consentRowData($user)['consent']]);
         });
     }
 }

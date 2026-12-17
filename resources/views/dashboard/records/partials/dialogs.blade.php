@@ -84,3 +84,7 @@
         </div>
     </div>
 </div>
+
+@if (! auth()->user()->isBranchUser() && auth()->user()->can('archived', \App\Models\Record::class))
+    @include('dashboard.records.partials.close-modal')
+@endif

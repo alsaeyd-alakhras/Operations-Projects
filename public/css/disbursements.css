@@ -1,0 +1,17 @@
+/* صرف الأطباء: شريط «تم التنفيذ» ونافذة المعاينة */
+.rec-payout { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 14px; border-top: 1px solid var(--rec-line); background: var(--rec-surface); }
+.rec-payout__chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.rec-payout__chip { border: 1px solid var(--rec-line); border-radius: 999px; padding: 4px 14px; background: transparent; color: var(--rec-text); font-size: 13px; font-weight: 600; cursor: pointer; }
+.rec-payout__chip.is-active { background: var(--rec-brand-tint); border-color: var(--rec-brand); color: var(--rec-brand-strong); }
+.rec-payout__scope { font-size: 12px; color: var(--rec-muted); }
+.rec-payout__financier { font-size: 13px; }
+.rec-payout__financier-x { border: 0; background: transparent; color: var(--rec-brand-strong); cursor: pointer; }
+.rec-payout__actions { display: flex; flex-wrap: wrap; gap: 6px; margin-inline-start: auto; }
+.rec-payout__actions .rec-btn:disabled { opacity: .5; cursor: default; }
+.rec-payout__check { margin-inline-end: 8px; vertical-align: middle; cursor: pointer; }
+.rec-payout__fields { margin-top: 12px; }
+.rec-payout__sum { font-size: 16px; margin-bottom: 8px; }
+.rec-payout__warn { background: rgba(217, 140, 20, .16); border-radius: 7px; padding: 6px 10px; }
+.rec-payout__scroll { max-height: 260px; overflow: auto; }
+.rec-payout__table { color: var(--rec-text); }
+.rec-payout__table thead th { color: var(--rec-text) !important; background: transparent; }

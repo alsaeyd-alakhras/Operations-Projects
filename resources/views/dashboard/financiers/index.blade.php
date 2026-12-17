@@ -14,12 +14,15 @@
             'print' => $may('print'),
             // تقرير حالات ممول واحد يعرض بيانات المرضى
             'printCases' => $may('print') && $financierUser->can('view', \App\Models\Record::class),
+            'disburse' => \App\Services\DisbursementService::userMayDisburse($financierUser)
+                && (is_null($recordColumns = $financierUser->allowedRecordColumns()) || in_array('financier_number', $recordColumns, true)),
         ],
         'urls' => [
             'index' => route('financiers.index', $archived ? ['archive' => 1] : []),
             'filterOptions' => route('financiers.filterOptions'),
             'edit' => route('financiers.edit', ':id'),
             'destroy' => route('financiers.destroy', ':id'),
+            'done' => route('records.done'),
         ],
     ];
 @endphp

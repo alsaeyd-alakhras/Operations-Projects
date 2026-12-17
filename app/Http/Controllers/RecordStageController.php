@@ -10,7 +10,7 @@ use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
-/** إجراءات الانتقال بين الصفحات: قرار الإدارة، «تمت»، الأرشفة. القواعد كلها في RecordWorkflow. */
+/** إجراءات الانتقال بين الصفحات: قرار الإدارة، «تمت»، الإغلاق والاستعادة. القواعد كلها في RecordWorkflow. */
 class RecordStageController extends Controller
 {
     use AuthorizesRequests, RecordColumnAccess;
@@ -61,24 +61,30 @@ class RecordStageController extends Controller
         return $this->doneResponse('تم إلغاء «تمت العملية»', $record, $previousStage);
     }
 
+    /** «إغلاق الحالة» بسبب (type=archived)، و«استعادة» المغلقة (type=restore). */
     public function archivedRow(Request $request)
     {
         $this->authorize('archived', Record::class);
         $this->denyBranchUser($request);
-        if($request->ajax()) {
-            $record = Record::findOrFail($request->id);
-            $previousStage = $record->stage;
-            $type = $request->type;
-            if($type == 'restore') {
-                $record->archived = 0;
-            }
-            if($type == 'archived') {
-                $record->archived = 1;
-            }
-            $record->save();
-            // لا ترجع أي بيانات من السجل: رقمه وحالة أرشفته والصفحة التي انتقل إليها
-            return response()->json($record->only(['id', 'archived']) + RecordWorkflow::saveSummary($record, $previousStage));
+        if (! $request->ajax()) {
+            return;
         }
+        $data = $request->validate([
+            'type' => ['required', Rule::in(['archived', 'restore'])],
+            'reason' => ['nullable', 'string'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ], ['notes.max' => 'الملاحظة أطول من المسموح']);
+
+        [$record, $previousStage] = $this->write(Record::findOrFail($request->id), function (Record $locked) use ($data, $request) {
+            if ($data['type'] === 'archived') {
+                $this->workflow->close($locked, $data['reason'] ?? null, $data['notes'] ?? null, $request->user());
+            } elseif ($locked->isArchived()) {
+                $this->workflow->reopen($locked);
+            }
+        });
+
+        // لا ترجع أي بيانات من السجل: رقمه وحالة إغلاقه والصفحة التي انتقل إليها
+        return response()->json($record->only(['id', 'archived']) + RecordWorkflow::saveSummary($record, $previousStage));
     }
 
     /** حفظ على السجل وصفه مقفل. يرجع [السجل بعد الحفظ، صفحته قبله]. */

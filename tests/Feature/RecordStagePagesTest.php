@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\Disbursement;
+use App\Models\Financier;
 use App\Models\Logs;
 use App\Models\Record;
 use App\Models\User;
@@ -15,7 +17,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\BuildsRecordRequests;
 use Tests\TestCase;
 
-/** خطة 1.2 و1.3 و2.1: الصفحات الخمس، الانتقال بينها، «تمت»، الأرشفة، الأعداد، التصدير، الأحداث. */
+/** خطة 1.2 و1.3 و2.1: صفحات المراحل، الانتقال بينها، «تمت»، الأرشفة، الأعداد، التصدير، الأحداث. */
 class RecordStagePagesTest extends TestCase
 {
     use BuildsRecordRequests, DatabaseTransactions;
@@ -123,7 +125,7 @@ class RecordStagePagesTest extends TestCase
         $this->fakePdf($printed);
 
         $this->ajaxAs($user)->get(route('records.stageCounts'))
-            ->assertExactJson(['counts' => ['new' => 1, 'nomination' => 1, 'done' => 1, 'rejected' => 1, 'archived' => 1, 'all' => 5]]);
+            ->assertExactJson(['counts' => ['new' => 1, 'nomination' => 1, 'done' => 1, 'completed' => 1, 'rejected' => 1, 'archived' => 1, 'all' => 6]]);
 
         foreach (Record::STAGE_ROUTES as $stage => $route) {
             $json = $this->listing($user, $stage)->assertOk()->assertJsonPath('count', 1)->json();
@@ -131,7 +133,7 @@ class RecordStagePagesTest extends TestCase
 
             // ajaxAs يبقي ترويسات AJAX؛ الصفحة نفسها تُطلب بدونها
             $html = $this->flushHeaders()->actingAs($user)->get(route($route))->assertOk()->getContent();
-            $this->assertSame([1, 1, 1, 1, 1, 5], array_values($this->tabs($html)));
+            $this->assertSame([1, 1, 1, 1, 1, 1, 6], array_values($this->tabs($html)));
             $this->assertStringNotContainsString('حالة فرع آخر', $html);
             $this->assertStringNotContainsString('value="1999"', $html);
 
@@ -284,7 +286,6 @@ class RecordStagePagesTest extends TestCase
         return [
             'جديد' => ['new', []],
             'الترشيح' => ['nomination', ['eligible' => true]],
-            'تم التنفيذ' => ['done', ['done' => 1]],
             'تم الرفض' => ['rejected', ['management_status' => 'rejected', 'management_notes' => 'سبب']],
         ];
     }
@@ -296,13 +297,13 @@ class RecordStagePagesTest extends TestCase
         $record = $this->makeRecord($state);
         $this->assertOnlyOnPage($record, $stage);
 
-        $this->ajaxAs($user)->post(route('records.archivedRow'), ['id' => $record->id, 'type' => 'archived'])
+        $this->ajaxAs($user)->post(route('records.archivedRow'), ['id' => $record->id, 'type' => 'archived', 'reason' => 'travelled'])
             ->assertOk()->assertJson(['previous_stage' => $stage, 'stage' => 'archived', 'stage_url' => route('records.archived'), 'moved' => true]);
         $this->assertOnlyOnPage($record, 'archived');
 
         // لا «تمت» ولا إلغاؤها ولا قرار ما دامت في الأرشيف
         $admin = $this->makeSuperAdmin();
-        $action = $stage === 'done' ? $this->unmarkDone($admin, $record) : $this->markDone($admin, $record);
+        $action = $this->markDone($admin, $record);
         $action->assertStatus(422)->assertJsonValidationErrors(['done' => RecordWorkflow::REASON_ARCHIVED]);
         $this->decide($admin, $record, ['management_status' => 'approved'])->assertStatus(422)->assertJsonValidationErrors('management_status');
 
@@ -317,7 +318,7 @@ class RecordStagePagesTest extends TestCase
         $user = $this->makeUser(['records.view', 'records.archived'], ['branch_id' => $branch->id]);
         $record = $this->makeRecord(['branch_id' => $branch->id]);
 
-        $this->ajaxAs($user)->post(route('records.archivedRow'), ['id' => $record->id, 'type' => 'archived'])->assertForbidden();
+        $this->ajaxAs($user)->post(route('records.archivedRow'), ['id' => $record->id, 'type' => 'archived', 'reason' => 'travelled'])->assertForbidden();
         $this->assertRecordHas($record, ['archived' => 0]);
     }
 
@@ -547,6 +548,8 @@ class RecordStagePagesTest extends TestCase
             'new' => [],
             'nomination' => ['eligible' => true],
             'done' => ['done' => 1],
+            // منفذة ومصروفة وممولها مقبوض
+            'completed' => ['done' => 1] + $this->paidAndFunded(),
             'rejected' => ['eligible' => false],
             'archived' => ['archived' => 1],
         ];
@@ -556,6 +559,14 @@ class RecordStagePagesTest extends TestCase
         }
 
         return $records;
+    }
+
+    private function paidAndFunded(): array
+    {
+        $number = (string) random_int(500000, 999999);
+        Financier::forceCreate(['financier_number' => $number, 'name' => 'ممول '.$number, 'push_project' => 1]);
+
+        return ['financier_number' => $number, 'disbursement_id' => Disbursement::create(['paid_on' => '2026-01-01'])->id];
     }
 
     private function listing(User $user, string $stage, array $params = []): TestResponse

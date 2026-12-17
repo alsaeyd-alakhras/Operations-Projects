@@ -152,7 +152,7 @@ class StatisticsTest extends TestCase
 
         $json = $this->statistics($user)->assertOk()->json();
 
-        $this->assertSame(['new' => 3, 'nomination' => 5, 'done' => 2, 'rejected' => 2, 'archived' => 1], $json['stages']);
+        $this->assertSame(['new' => 3, 'nomination' => 5, 'done' => 2, 'completed' => 0, 'rejected' => 2, 'archived' => 1], $json['stages']);
         $this->assertSame(13, $json['total']);
         foreach (array_keys(Record::STAGES) as $stage) {
             $this->assertSame(Record::query()->stage($stage)->count(), $json['stages'][$stage], $stage);
@@ -262,7 +262,7 @@ class StatisticsTest extends TestCase
         $this->assertNull($rows->last()['id']);
         $this->assertSame(3, $rows->last()['total']);
         $busyRow = $rows->firstWhere('id', $busy->id);
-        $this->assertSame(['new' => 1, 'nomination' => 0, 'done' => 0, 'rejected' => 1], $busyRow['counts']);
+        $this->assertSame(['new' => 1, 'nomination' => 0, 'done' => 0, 'completed' => 0, 'rejected' => 1], $busyRow['counts']);
         $this->assertSame(0, $rows->firstWhere('id', $idle->id)['total']);
         $this->assertSame(5, $rows->sum('total'));
     }

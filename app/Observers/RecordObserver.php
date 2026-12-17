@@ -46,6 +46,10 @@ class RecordObserver
             return 'تم رفع ملف إقرار لمريض : '.$record->name;
         }
 
+        if (in_array('archived', $changes, true) && $only(['archived', 'closure_reason', 'closure_notes', 'closed_at', 'closed_by'])) {
+            return $this->closureMessage($record);
+        }
+
         $events = [];
         if (in_array('done', $changes, true)) {
             $events[] = $record->isDone() ? 'تحديد «تمت العملية»' : 'إلغاء «تمت العملية»';
@@ -67,6 +71,19 @@ class RecordObserver
         $message = 'تم  تعديل بيانات مريض : '.$record->name;
 
         return $events ? $message.' ('.implode('، ', $events).')' : $message;
+    }
+
+    /** الإغلاق بسببه، والاستعادة مع سبب الإغلاق السابق (يُمسح من السجل ويبقى هنا). */
+    private function closureMessage(Record $record): string
+    {
+        $closed = $record->isArchived();
+        $reason = $closed ? $record->closure_reason : $record->getOriginal('closure_reason');
+        $notes = $closed ? $record->closure_notes : $record->getOriginal('closure_notes');
+        $why = (Record::CLOSURE_REASONS[$reason] ?? Record::CLOSURE_UNKNOWN_LABEL).(blank($notes) ? '' : ' - '.$notes);
+
+        return $closed
+            ? 'تم إغلاق حالة مريض : '.$record->name.' (السبب: '.$why.')'
+            : 'تمت استعادة حالة مريض : '.$record->name.' (كان سبب الإغلاق: '.$why.')';
     }
 
     /**

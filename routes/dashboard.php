@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\BranchController;
 use App\Http\Controllers\ColumnProfileController;
+use App\Http\Controllers\DisbursementController;
 use App\Http\Controllers\DoctorController;
 use App\Http\Controllers\FinancierController;
 use App\Http\Controllers\HomeController;
@@ -33,10 +34,17 @@ Route::group([
     Route::post('kuwaiti-cases/{kuwaiti_case}/done', [KuwaitiCaseController::class, 'done'])->name('kuwaiti-cases.done');
     Route::resource('kuwaiti-cases', KuwaitiCaseController::class)->except(['show']);
 
+    // صرف الأطباء (المتحكم يفحص الصلاحيات)
+    Route::post('disbursements/counts', [DisbursementController::class, 'counts'])->name('disbursements.counts');
+    Route::post('disbursements/preview', [DisbursementController::class, 'preview'])->name('disbursements.preview');
+    Route::get('disbursements/{disbursement}/print', [DisbursementController::class, 'print'])->whereNumber('disbursement')->name('disbursements.print');
+    Route::resource('disbursements', DisbursementController::class)->only(['index', 'store', 'show', 'destroy'])->whereNumber('disbursement');
+
     // مسارات السجلات الثابتة تسبق مسارات records/{record}
     // الصفحات (صفحة «جديد» records.index ضمن resource أدناه) والتصدير والطباعة
     Route::get('records/nomination', [RecordController::class, 'nomination'])->name('records.nomination');
     Route::get('records/done', [RecordController::class, 'done'])->name('records.done');
+    Route::get('records/completed', [RecordController::class, 'completed'])->name('records.completed');
     Route::get('records/rejected', [RecordController::class, 'rejected'])->name('records.rejected');
     Route::get('records/archived', [RecordController::class, 'archived'])->name('records.archived');
     Route::get('records/all', [RecordController::class, 'all'])->name('records.all');

@@ -21,7 +21,8 @@ class RecordAllPageTest extends TestCase
         $user = $this->makeUser(['records.view', 'records.archive']);
 
         $this->actingAs($user)->get(route('records.all'))->assertOk()
-            ->assertSee('data-stage="all"', false)->assertSee('data-col="page_stage"', false)->assertSee('data-col="archive_state"', false)
+            ->assertSee('data-stage="all"', false)->assertSee('data-col="page_stage"', false)->assertSee('data-col="closure_reason"', false)
+            ->assertDontSee('data-col="archive_state"', false)
             ->assertDontSee('rec-search-panel', false);
         $this->actingAs($user)->get(route('records.index'))->assertOk()
             ->assertSee(route('records.all'), false)->assertDontSee('data-col="page_stage"', false);
@@ -67,9 +68,10 @@ class RecordAllPageTest extends TestCase
             $rows = $export->array();
             $page = array_search('الصفحة', $headings, true);
 
-            return $headings[$page + 1] === 'الأرشفة'
-                && array_column($rows, $page) === [Record::STAGES['done'], Record::STAGES['new']]
-                && array_column($rows, $page + 1) === ['غير مؤرشفة', 'غير مؤرشفة'];
+            // «سبب الإغلاق» حل محل «الأرشفة»، ولا يظهر لمن لا يرى المغلقة
+            return ! in_array('الأرشفة', $headings, true)
+                && ! in_array('سبب الإغلاق', $headings, true)
+                && array_column($rows, $page) === [Record::STAGES['done'], Record::STAGES['new']];
         });
     }
 

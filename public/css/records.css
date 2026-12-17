@@ -740,6 +740,9 @@ html.rec-dark .records-page table.dataTable.table-hover > tbody > tr:hover > td.
 .rec-chip--amber { background: rgba(217, 140, 20, .16); color: #8a5a00; }
 .rec-chip--green { background: var(--rec-ok-bg); color: var(--rec-ok); }
 .rec-chip--red { background: rgba(220, 38, 38, .13); color: #b4232a; }
+.rec-chip--teal { background: rgba(15, 118, 110, .14); color: #0f766e; }
+html.rec-dark .rec-chip--teal { background: rgba(45, 212, 191, .16); color: #2dd4bf; }
+.rec-close-btn.is-blocked { opacity: .4; cursor: not-allowed; }
 html.rec-dark .rec-chip--amber { background: rgba(240, 175, 60, .16); color: #f0b84a; }
 html.rec-dark .rec-chip--red { background: rgba(255, 110, 110, .16); color: #ff8a8a; }
 .rec-mgmt { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }

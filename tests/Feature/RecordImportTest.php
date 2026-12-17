@@ -441,7 +441,7 @@ class RecordImportTest extends TestCase
 
         $limited = $this->makeUser(['records.view', 'records.import', 'records.financier-number']);
         $this->preview($limited, $this->upload($rows))->assertOk()
-            ->assertSee('سجل سابق ظاهر')->assertDontSee('سجل مؤرشف سابق')->assertSee('في الأرشيف');
+            ->assertSee('سجل سابق ظاهر')->assertDontSee('سجل مؤرشف سابق')->assertSee('ضمن الحالات المغلقة');
 
         $html = $this->preview($user, $this->upload($rows))->getContent();
         $this->confirm($user, $html, ['financier_number' => '990005'])->assertSessionHas('import_result', fn (array $result) => $result['count'] === 4);

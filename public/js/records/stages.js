@@ -1,5 +1,5 @@
 /*
- * إجراءات الانتقال بين الصفحات: زر «تمت» وإلغاؤه، سبب الرفض (طلبه وعرضه)، إشعار «انتقلت إلى (الصفحة)».
+ * إجراءات الانتقال بين الصفحات: زر «تمت» وإلغاؤه، «إغلاق الحالة»، سبب الرفض (طلبه وعرضه)، إشعار «انتقلت إلى (الصفحة)».
  *
  * «تمت»: زر الصف يفتح #doneModal؛ عند التأكيد يُرفع RecordsPage.run('done:before', {id, row})
  * ولا يُرسل الطلب إلا بعد نجاح الوعد (رفض الوعد بنص يعرضه في النافذة ويبقيها مفتوحة).
@@ -147,6 +147,69 @@ jQuery(function ($) {
     });
     $('#doneModalConfirm').on('click', submitDone);
     $done.on('hidden.bs.modal', function () { pending = null; });
+
+    // ===== إغلاق الحالة =====
+    var $close = $('#closeModal');
+    var closing = null;
+
+    function closeError(message) { $('#closeError').text(message || '').toggleClass('d-none', !message); }
+
+    $(document).on('click', '.rec-close-btn', function () {
+        var $button = $(this);
+        if ($button.hasClass('is-blocked')) {
+            RecordsTable.toast($button.attr('data-reason'), 'error');
+            return;
+        }
+        var row = rowOf(this);
+        if (!row) return;
+        closing = { id: $button.data('id'), busy: false };
+        $('#closeModalName').text(text(row.name));
+        $('#closeForm')[0].reset();
+        $('#closeReason, #closeNotes').removeAttr('aria-invalid');
+        $('#closeNotesRequired').addClass('d-none');
+        $('#closeSubmit').prop('disabled', false);
+        closeError('');
+        $close.modal('show');
+    });
+    $('#closeNotes').on('input', function () { closeError(''); });
+    $('#closeReason').on('change', function () {
+        closeError('');
+        $('#closeReason, #closeNotes').removeAttr('aria-invalid');
+        $('#closeNotesRequired').toggleClass('d-none', this.value !== 'other');
+    });
+    $('#closeForm').on('submit', function (event) {
+        event.preventDefault();
+        var current = closing;
+        if (!current || current.busy) return;
+        var reason = $('#closeReason').val(), notes = $.trim($('#closeNotes').val());
+        $('#closeReason, #closeNotes').removeAttr('aria-invalid');
+        if (!reason || (reason === 'other' && !notes)) {
+            closeError(reason ? 'اكتب ملاحظة توضح السبب' : 'سبب الإغلاق مطلوب');
+            $(reason ? '#closeNotes' : '#closeReason').attr('aria-invalid', 'true').trigger('focus');
+            return;
+        }
+        current.busy = true;
+        $('#closeSubmit').prop('disabled', true);
+        closeError('');
+        $.ajax({
+            url: urls.archivedRow, method: 'POST', dataType: 'json', headers: { 'X-CSRF-TOKEN': config.csrf },
+            data: { id: current.id, type: 'archived', reason: reason, notes: notes }
+        }).done(function (response) {
+            $close.modal('hide');
+            refresh();
+            if (!page.notifyMoved(response)) RecordsTable.toast('تم إغلاق الحالة');
+        }).fail(function (xhr) {
+            var message = serverMessage(xhr, 'تعذر إغلاق الحالة.');
+            current.busy = false;
+            // أُغلقت النافذة قبل وصول الرد
+            if (closing !== current) { RecordsTable.toast(message, 'error'); return; }
+            $('#closeSubmit').prop('disabled', false);
+            closeError(message);
+            if (xhr.status === 422 || xhr.status === 404) refresh();
+        });
+    });
+    $close.on('shown.bs.modal', function () { $('#closeReason').trigger('focus'); });
+    $close.on('hidden.bs.modal', function () { closing = null; });
 
     // ===== سبب رفض الإدارة (من الجدول) =====
     var $reject = $('#rejectModal');
