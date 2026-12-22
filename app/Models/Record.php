@@ -470,7 +470,7 @@ class Record extends Model
 
     /**
      * أنواع ملفات الحالة: النوع => [التسمية، بادئة الأعمدة]. ملف الخروج هو ملف الإقرار القائم (consent_*)
-     * وهو الإلزامي عند «تمت»، والآخران اختياريان.
+     * وكلها اختيارية (ولا يُشترط ملف لتحديد «تمت»).
      */
     public const FILE_TYPES = [
         'exit' => ['label' => 'ملف الخروج', 'prefix' => 'consent'],
@@ -527,7 +527,6 @@ class Record extends Model
             $files[] = [
                 'type' => $type,
                 'label' => $meta['label'],
-                'required' => $type === 'exit',
                 'uploaded' => $has,
                 'name' => $has ? $this->getAttribute($prefix.'_name') : null,
                 'by' => $has ? ($uploaders[$this->getAttribute($prefix.'_uploaded_by')] ?? null) : null,

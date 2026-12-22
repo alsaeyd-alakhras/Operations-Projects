@@ -22,8 +22,7 @@
         var count = Number(row.files_count || 0);
         if (type !== 'display') return count + '/3';
         if (!row.files_url) return '<span class="rec-consent__none">' + count + '/3</span>';
-        var missing = !row.has_exit_file && Number(row.done) === 1;
-        return '<button type="button" class="rec-files-btn' + (missing ? ' is-missing' : '') + '" title="عرض ملفات الحالة" aria-label="عرض ملفات الحالة"><i class="fe fe-paperclip" aria-hidden="true"></i> ' + count + '/3</button>';
+        return '<button type="button" class="rec-files-btn' + '' + '" title="عرض ملفات الحالة" aria-label="عرض ملفات الحالة"><i class="fe fe-paperclip" aria-hidden="true"></i> ' + count + '/3</button>';
     }
 
     jQuery(function () {
@@ -271,7 +270,7 @@
             $.each(json.files || [], function (i, file) {
                 var $item = $('<div class="rec-files__item"></div>');
                 var $title = $('<div class="rec-files__title"></div>').append($('<span></span>').text(file.label));
-                $title.append($('<small></small>').text(file.required ? 'إلزامي عند «تمت»' : 'اختياري'));
+                $title.append($('<small></small>').text('اختياري'));
                 $item.append($title);
                 var meta = file.uploaded
                     ? (file.name || '') + ' — رفعه ' + (file.by || 'غير معروف') + (file.at ? ' في ' + file.at : '')
@@ -336,7 +335,7 @@
                 });
         });
 
-        // ===== مع «تمت»: ملف الخروج إلزامي، والهوية وأخرى اختياريان =====
+        // ===== مع «تمت»: كل الملفات اختيارية =====
 
         var $done = $('#doneModal');
         var DONE_INPUTS = [
@@ -411,11 +410,6 @@
         // «تمت» لا تُرسل إلا بعد ملف الخروج (مرفوع سابقاً أو مختار الآن) ورفع كل المختار
         page.on('done:before', function (payload) {
             var items = $.grep(DONE_INPUTS, function (item) { return !!chosen(item); });
-            var hasExit = !!payload.row.has_exit_file || !!chosen(DONE_INPUTS[0]);
-            if (!hasExit) {
-                doneMessage('');
-                return $.Deferred().reject('ملف الخروج إلزامي: اختر ملف الخروج قبل تحديد «تمت العملية».').promise();
-            }
             for (var i = 0; i < items.length; i++) {
                 var problem = fileProblem(chosen(items[i]));
                 if (problem) {

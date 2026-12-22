@@ -9,7 +9,7 @@
 @if ($consentCanView || $consentCanUpload)
 <div class="form-group col-12" id="consentField" style="display: none;">
     @if ($consentCanUpload)
-        <label for="consentFormFile">ملف الخروج <small>(إلزامي عند «تمت»)</small></label>
+        <label for="consentFormFile">ملف الخروج <small>(اختياري)</small></label>
     @else
         <label>ملف الخروج</label>
     @endif

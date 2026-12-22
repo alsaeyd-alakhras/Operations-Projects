@@ -49,23 +49,21 @@ class Phase4FilesAndReceiptTest extends TestCase
 
     // ===== «تمت» وملف الخروج =====
 
-    public function test_done_is_refused_without_an_exit_file_and_accepted_with_one(): void
+    public function test_done_needs_no_file_and_files_can_be_added_afterwards(): void
     {
         $user = $this->doer();
         $record = $this->fullRecord(['done' => 0]);
 
-        $this->ajaxAs($user)->postJson(route('records.markDone', $record->id))
-            ->assertStatus(422)->assertJsonValidationErrors('done');
-        $this->assertFalse($this->freshRecord($record)->isDone());
-
-        // من يملك «تمت» وحدها يرفع ملف الخروج
-        $this->ajaxAs($user)->post(route('records.files.store', [$record->id, 'exit']), ['consent' => $this->pdf()])->assertOk();
+        // لا يُشترط أي ملف لتحديد «تمت»
         $this->ajaxAs($user)->postJson(route('records.markDone', $record->id))->assertOk();
-
         $fresh = $this->freshRecord($record);
         $this->assertTrue($fresh->isDone());
         $this->assertSame($user->id, (int) $fresh->done_by);
-        $this->assertSame($user->id, (int) $fresh->consent_uploaded_by);
+        $this->assertSame(0, $fresh->filesCount());
+
+        // ومن يملك «تمت» وحدها يرفع الملفات بعدها
+        $this->ajaxAs($user)->post(route('records.files.store', [$record->id, 'exit']), ['consent' => $this->pdf()])->assertOk();
+        $this->assertSame($user->id, (int) $this->freshRecord($record)->consent_uploaded_by);
     }
 
     public function test_identity_and_other_files_are_optional_and_record_who_uploaded(): void
@@ -95,7 +93,6 @@ class Phase4FilesAndReceiptTest extends TestCase
         $this->assertTrue($byType['identity']['uploaded']);
         $this->assertSame($user->name, $byType['identity']['by']);
         $this->assertFalse($byType['exit']['uploaded']);
-        $this->assertTrue($byType['exit']['required']);
         $this->assertStringNotContainsString('consents/', json_encode($json));
 
         $response = $this->get(route('records.files.show', [$record->id, 'identity']))->assertOk();
