@@ -13,7 +13,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * صرف حصة الطبيب (خطة الدفعة الثالثة 4.2 و4.3). حصة التخدير خارج الصرف.
- * الشرط: «تم التنفيذ»، غير مغلقة، غير مصروفة، وحصة الطبيب أكبر من صفر. القبض من الممول ليس شرطاً.
+ * الشرط: «تم التنفيذ»، غير مغلقة، غير مصروفة، وحصة الطبيب أكبر من صفر، وقد قبض مشروع الممول المال (دفع المشروع).
  */
 class DisbursementService
 {
@@ -24,6 +24,8 @@ class DisbursementService
     public const REASON_PAID = 'مصروفة سابقاً';
 
     public const REASON_NO_SHARE = 'بلا حصة للطبيب';
+
+    public const REASON_NOT_FUNDED = 'لم يُقبض مال الممول';
 
     public const REASON_CHANGED = 'تغيرت الحالات منذ المعاينة، أعد المعاينة قبل التأكيد';
 
@@ -46,6 +48,7 @@ class DisbursementService
             ! $record->isDone() => self::REASON_NOT_DONE,
             $record->isPaid() => self::REASON_PAID,
             (int) $record->doctor_share <= 0 => self::REASON_NO_SHARE,
+            ! $record->isFunded() => self::REASON_NOT_FUNDED,
             default => null,
         };
     }
@@ -53,7 +56,7 @@ class DisbursementService
     /**
      * ملخص ما سيُصرف من مجموعة حالات.
      *
-     * @return array{eligible: Collection, excluded: Collection, by_doctor: array, count: int, total: int, unfunded: int, signature: string}
+     * @return array{eligible: Collection, excluded: Collection, by_doctor: array, count: int, total: int, signature: string}
      */
     public function plan(Collection $records): array
     {
@@ -78,7 +81,6 @@ class DisbursementService
             'by_doctor' => $byDoctor,
             'count' => $eligible->count(),
             'total' => $this->total($eligible),
-            'unfunded' => $eligible->reject(fn (Record $record) => $record->isFunded())->count(),
             'signature' => $this->signature($eligible),
         ];
     }

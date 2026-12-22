@@ -42,8 +42,11 @@ class RecordObserver
         $changes = array_values(array_diff(array_keys($record->getChanges()), ['updated_at']));
         $only = fn (array $fields) => ! empty($changes) && empty(array_diff($changes, $fields));
 
-        if ($only(['consent_path', 'consent_name', 'consent_uploaded_at', 'consent_uploaded_by'])) {
-            return 'تم رفع ملف إقرار لمريض : '.$record->name;
+        foreach (Record::FILE_TYPES as $meta) {
+            $p = $meta['prefix'];
+            if ($only([$p.'_path', $p.'_name', $p.'_uploaded_at', $p.'_uploaded_by'])) {
+                return 'تم رفع '.$meta['label'].' لمريض : '.$record->name;
+            }
         }
 
         if (in_array('archived', $changes, true) && $only(['archived', 'closure_reason', 'closure_notes', 'closed_at', 'closed_by'])) {

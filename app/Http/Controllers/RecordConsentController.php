@@ -58,23 +58,35 @@ class RecordConsentController extends Controller
         return UploadedDocument::uploadLimit();
     }
 
-    /** فتح الملف لمن يحق له (Record::userCanViewConsent). */
-    public function show(Request $request, Record $record)
+    /** تفاصيل ملفات الحالة للنافذة الصغيرة (لكل نوع: الاسم، من رفعه ومتى، رابط الفتح). */
+    public function index(Request $request, Record $record)
     {
+        abort_unless(Record::userCanViewConsent($request->user()), 403);
+        $this->authorizeArchive((int) $record->archived);
+
+        return response()->json($record->filesDetail($request->user()));
+    }
+
+    /** فتح الملف لمن يحق له (Record::userCanViewConsent) داخل المتصفح. $type: exit (الافتراضي) أو identity أو other. */
+    public function show(Request $request, Record $record, string $type = 'exit')
+    {
+        $type = Record::fileTypeOrFail($type);
         abort_unless(Record::userCanViewConsent($request->user()), 403);
         // لا يُفتح ملف حالة مؤرشفة برقمها ممن لا يملك صفحة الأرشيف
         $this->authorizeArchive((int) $record->archived);
 
-        $path = (string) $record->consent_path;
+        $prefix = Record::FILE_TYPES[$type]['prefix'];
+        $path = (string) $record->getAttribute($prefix.'_path');
         $extension = UploadedDocument::storedExtension($path, Record::CONSENT_DIRECTORY);
         abort_if($extension === null || ! Storage::disk(Record::CONSENT_DISK)->exists($path), 404, self::REASON_NO_FILE);
 
-        return UploadedDocument::response($path, $extension, (string) $record->consent_name, 'إقرار', 'consent-'.$record->getKey());
+        return UploadedDocument::response($path, $extension, (string) $record->getAttribute($prefix.'_name'), Record::FILE_TYPES[$type]['label'], $prefix.'-'.$record->getKey());
     }
 
-    /** رفع الملف أو استبداله (Record::userCanUploadConsent ثم replaceConsent). */
-    public function store(Request $request, Record $record)
+    /** رفع الملف أو استبداله (Record::userCanUploadConsent ثم replaceFile). */
+    public function store(Request $request, Record $record, string $type = 'exit')
     {
+        $type = Record::fileTypeOrFail($type);
         $user = $request->user();
         $this->authorizeUpload($user, $record);
 
@@ -89,10 +101,10 @@ class RecordConsentController extends Controller
 
         try {
             // القفل يمنع رفعين متزامنين من ترك ملف يتيم، ويعيد فحص الأرشفة على أحدث حالة
-            $record = DB::transaction(function () use ($record, $user, $path, $name) {
+            $record = DB::transaction(function () use ($record, $user, $path, $name, $type) {
                 $locked = Record::query()->lockForUpdate()->findOrFail($record->getKey());
                 $this->authorizeUpload($user, $locked);
-                abort_unless($locked->replaceConsent($path, $name, $user->id), 500, self::REASON_NOT_SAVED);
+                abort_unless($locked->replaceFile($type, $path, $name, $user->id), 500, self::REASON_NOT_SAVED);
 
                 return $locked;
             });
@@ -108,6 +120,7 @@ class RecordConsentController extends Controller
             'message' => 'تم رفع ملف الإقرار',
             'record_id' => $record->getKey(),
             'consent_name' => $canView ? $record->consent_name : null,
+            'type' => $type,
         ] + $record->consentRowData($user));
     }
 

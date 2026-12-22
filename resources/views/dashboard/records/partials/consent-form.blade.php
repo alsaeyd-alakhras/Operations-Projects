@@ -4,14 +4,14 @@
     $consentCanView = \App\Models\Record::userCanViewConsent($consentUser);
     $consentCanUpload = ! $consentUser->isBranchUser()
         && $consentUser->can('view', \App\Models\Record::class)
-        && $consentUser->can('consent', \App\Models\Record::class);
+        && ($consentUser->can('consent', \App\Models\Record::class) || $consentUser->can('done', \App\Models\Record::class));
 @endphp
 @if ($consentCanView || $consentCanUpload)
 <div class="form-group col-12" id="consentField" style="display: none;">
     @if ($consentCanUpload)
-        <label for="consentFormFile">ملف الإقرار <small>(اختياري)</small></label>
+        <label for="consentFormFile">ملف الخروج <small>(إلزامي عند «تمت»)</small></label>
     @else
-        <label>ملف الإقرار</label>
+        <label>ملف الخروج</label>
     @endif
     <div class="rec-consent-box">
         <div class="rec-consent-box__current" id="consentFormCurrent">

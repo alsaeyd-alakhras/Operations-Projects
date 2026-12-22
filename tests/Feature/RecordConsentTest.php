@@ -78,13 +78,18 @@ class RecordConsentTest extends TestCase
         $this->assertStringContainsString('Require all denied', Storage::disk(Record::CONSENT_DISK)->get('consents/.htaccess'));
     }
 
-    public function test_upload_does_not_need_the_done_ability_and_works_before_and_after_done(): void
+    public function test_upload_needs_the_consent_or_the_done_ability_and_works_before_and_after_done(): void
     {
         $user = $this->uploader();
         $this->assertFalse($user->can('done', Record::class));
 
         $this->upload($user, $this->openRecord(), $this->upload_file('a.pdf', self::PDF))->assertOk();
         $this->upload($user, $this->openRecord(['done' => 1]), $this->upload_file('a.pdf', self::PDF))->assertOk();
+
+        // من يحدد «تمت» يرفق ملف الخروج دون صلاحية الإقرار
+        $doner = $this->makeUser(['records.view', 'records.done']);
+        $this->assertFalse($doner->can('consent', Record::class));
+        $this->upload($doner, $this->openRecord(), $this->upload_file('a.pdf', self::PDF))->assertOk();
     }
 
     public function test_every_allowed_type_is_stored_and_served_with_its_own_content_type(): void
@@ -284,7 +289,7 @@ class RecordConsentTest extends TestCase
     {
         $record = $this->openRecord();
 
-        foreach ([['records.view', 'records.done', 'records.update'], ['records.consent']] as $abilities) {
+        foreach ([['records.view', 'records.update'], ['records.consent']] as $abilities) {
             $this->upload($this->makeUser($abilities), $record, $this->upload_file('a.pdf', self::PDF))->assertForbidden();
         }
         $this->assertNull($this->freshRecord($record)->consent_path);
@@ -383,7 +388,7 @@ class RecordConsentTest extends TestCase
         $page = fn (User $user, string $route = 'records.index') => $this->actingAs($user)->get(route($route))->assertOk()->getContent();
 
         $html = $page($this->uploader());
-        foreach (['data-label="الإقرار"', 'id="consentField"', 'id="consentFormFile"', 'id="consentDoneFile"', 'js/records/consent.js', 'css/records-consent.css'] as $part) {
+        foreach (['data-label="الملفات"', 'id="consentField"', 'id="consentFormFile"', 'id="consentDoneFile"', 'js/records/consent.js', 'css/records-consent.css'] as $part) {
             $this->assertStringContainsString($part, $html);
         }
         $config = $this->pageSettings($html);
@@ -394,8 +399,8 @@ class RecordConsentTest extends TestCase
         $this->assertSame(route('records.consent.store', ':id'), $config['storeUrl']);
 
         // مشاهدة فقط: العمود والقسم بلا خانات رفع
-        $html = $page($this->makeUser(['records.view', 'records.done', 'records.update']));
-        $this->assertStringContainsString('data-label="الإقرار"', $html);
+        $html = $page($this->makeUser(['records.view', 'records.update']));
+        $this->assertStringContainsString('data-label="الملفات"', $html);
         $this->assertStringContainsString('id="consentField"', $html);
         $this->assertStringNotContainsString('id="consentFormFile"', $html);
         $this->assertStringNotContainsString('id="consentDoneFile"', $html);
@@ -404,7 +409,7 @@ class RecordConsentTest extends TestCase
 
         $branch = $this->makeUser(['records.view', 'records.consent', 'records.update'], ['branch_id' => $this->branch()->id]);
         $html = $page($branch);
-        foreach (['data-label="الإقرار"', 'id="consentField"', 'id="consentFormFile"', 'id="consentDoneFile"', 'js/records/consent.js', 'RecordsPage.config.consent'] as $part) {
+        foreach (['data-label="الملفات"', 'id="consentField"', 'id="consentFormFile"', 'id="consentDoneFile"', 'js/records/consent.js', 'RecordsPage.config.consent'] as $part) {
             $this->assertStringNotContainsString($part, $html);
         }
 

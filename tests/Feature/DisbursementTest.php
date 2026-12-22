@@ -9,6 +9,7 @@ use App\Models\Financier;
 use App\Models\Logs;
 use App\Models\Record;
 use App\Models\User;
+use App\Services\DisbursementService;
 use App\Services\RecordWorkflow;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
@@ -42,17 +43,19 @@ class DisbursementTest extends TestCase
         $closed = $this->makeRecord(['done' => false, 'archived' => 1, 'doctor_share' => 10]);
         $paid = $this->done(['doctor_share' => 10]);
         $this->pay([$paid])->assertOk();
-        $this->financier('6', 1);
+        // ممول الحالة c لم يقبض المال بعد
+        $this->financier('6', 0);
 
         $json = $this->actingAs($this->payer)->postJson(route('disbursements.preview'), ['mode' => 'ids', 'ids' => $this->ids([$a, $b, $c, $noShare, $notDone, $closed, $paid])])
             ->assertOk()->json();
 
-        $this->assertSame([3, 220, 2], [$json['count'], $json['total'], $json['unfunded']]);
-        $this->assertEquals([['doctor' => 'سامي', 'count' => 2, 'total' => 150], ['doctor' => 'منى', 'count' => 1, 'total' => 70]], $json['by_doctor']);
+        $this->assertSame([2, 150], [$json['count'], $json['total']]);
+        $this->assertArrayNotHasKey('unfunded', $json);
+        $this->assertEquals([['doctor' => 'سامي', 'count' => 2, 'total' => 150]], $json['by_doctor']);
         // المغلقة محجوبة عمن لا يملك records.archive
         $reasons = array_column($json['excluded'], 'reason', 'id');
         ksort($reasons);
-        $this->assertSame([$noShare->id => 'بلا حصة للطبيب', $notDone->id => 'غير منفذة', $paid->id => 'مصروفة سابقاً'], $reasons);
+        $this->assertSame([$c->id => DisbursementService::REASON_NOT_FUNDED, $noShare->id => 'بلا حصة للطبيب', $notDone->id => 'غير منفذة', $paid->id => 'مصروفة سابقاً'], $reasons);
     }
 
     public function test_payment_stores_the_share_and_writes_one_log_row_for_the_batch(): void
@@ -107,12 +110,18 @@ class DisbursementTest extends TestCase
             $this->assertSame([$count, $count], [$table['recordsFiltered'], $preview['matched']]);
         }
 
+        // المصروفة والمقبوضة تنتقل إلى «مكتملة» فتخرج من شرائح «تم التنفيذ»
         $this->pay([$recentOther])->assertOk();
+        $notReceived = $this->done(['financier_number' => '8', 'doctor_share' => 5, 'date' => '2026-05-01']);
+        $this->financier('8', 0);
         $this->actingAs($this->payer)->postJson(route('disbursements.counts'), ['year' => 'all'])->assertOk()
-            ->assertExactJson(['counts' => ['all' => 3, 'unpaid' => 2, 'paid_unfunded' => 1]]);
-        $preview = $this->postJson(route('disbursements.preview'), ['mode' => 'filter', 'year' => 'all', 'payment' => 'unpaid'])->json();
+            ->assertExactJson(['counts' => ['all' => 3, 'unfunded' => 1, 'ready' => 2]]);
+        $preview = $this->postJson(route('disbursements.preview'), ['mode' => 'filter', 'year' => 'all', 'payment' => 'ready'])->json();
         $this->assertSame([2, 30], [$preview['matched'], $preview['total']]);
         $this->assertContains($old->id, array_column($preview['cases'], 'id'));
+        $unfunded = $this->postJson(route('disbursements.preview'), ['mode' => 'filter', 'year' => 'all', 'payment' => 'unfunded'])->json();
+        $this->assertSame([0, 1], [$unfunded['count'], $unfunded['matched']]);
+        $this->assertSame([$notReceived->id => DisbursementService::REASON_NOT_FUNDED], array_column($unfunded['excluded'], 'reason', 'id'));
     }
 
     public function test_pasted_patient_ids_report_found_missing_and_not_eligible(): void
@@ -205,25 +214,30 @@ class DisbursementTest extends TestCase
         $this->deleteJson(route('records.unmarkDone', $record->id))->assertSuccessful();
     }
 
-    public function test_a_case_is_completed_only_when_paid_and_funded_in_either_order(): void
+    public function test_a_case_is_completed_only_when_paid_and_funded_and_cannot_be_paid_before_funding(): void
     {
-        $paidFirst = $this->done(['financier_number' => '5', 'doctor_share' => 10]);
-        $fundedFirst = $this->done(['financier_number' => '6', 'doctor_share' => 10]);
-        $five = $this->financier('5', 0);
+        $paid = $this->done(['financier_number' => '5', 'doctor_share' => 10]);
+        $unfunded = $this->done(['financier_number' => '6', 'doctor_share' => 10]);
+        $five = $this->financier('5', 1);
         $six = $this->financier('6', 0);
 
-        $this->pay([$paidFirst])->assertOk();
-        $this->assertStage(Record::STAGE_DONE, $paidFirst);
+        // لا صرف قبل قبض مال الممول
+        $this->pay([$unfunded])->assertStatus(422);
+        $this->assertNull($this->freshRecord($unfunded)->disbursement_id);
+        $this->assertStage(Record::STAGE_DONE, $unfunded);
+
+        $this->pay([$paid])->assertOk();
+        $this->assertStage(Record::STAGE_COMPLETED, $paid);
+
+        // سحب القبض يعيدها إلى «تم التنفيذ»
+        $five->update(['push_project' => 0]);
+        $this->assertStage(Record::STAGE_DONE, $paid);
         $five->update(['push_project' => 1]);
-        $this->assertStage(Record::STAGE_COMPLETED, $paidFirst);
+        $this->assertStage(Record::STAGE_COMPLETED, $paid);
 
         $six->update(['push_project' => 1]);
-        $this->assertStage(Record::STAGE_DONE, $fundedFirst);
-        $this->pay([$fundedFirst])->assertOk();
-        $this->assertStage(Record::STAGE_COMPLETED, $fundedFirst);
-
-        $six->update(['push_project' => 0]);
-        $this->assertStage(Record::STAGE_DONE, $fundedFirst);
+        $this->pay([$unfunded])->assertOk();
+        $this->assertStage(Record::STAGE_COMPLETED, $unfunded);
     }
 
     public function test_batch_pages_and_sheet_show_the_cases(): void
@@ -263,14 +277,20 @@ class DisbursementTest extends TestCase
         $this->assertSame($json['count'], $counts[Record::STAGE_COMPLETED]);
     }
 
+    /** حالة منفذة؛ ممولها (الافتراضي 9000) قابض للمال ما لم يُضبط غير ذلك بـ financier(). */
     private function done(array $attributes = []): Record
     {
-        return $this->makeRecord($attributes + ['done' => true]);
+        $number = (string) ($attributes['financier_number'] ?? '9000');
+        if (! Financier::where('financier_number', $number)->exists()) {
+            $this->financier($number, 1);
+        }
+
+        return $this->makeRecord($attributes + ['done' => true, 'financier_number' => $number]);
     }
 
     private function financier(string $number, int $funded): Financier
     {
-        return Financier::create(['financier_number' => $number, 'name' => 'ممول '.$number, 'push_project' => $funded]);
+        return Financier::updateOrCreate(['financier_number' => $number], ['name' => 'ممول '.$number, 'push_project' => $funded]);
     }
 
     private function ids(array $records): string

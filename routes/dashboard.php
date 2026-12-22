@@ -69,6 +69,9 @@ Route::group([
     // ملف الإقرار
     Route::get('records/{record}/consent', [RecordConsentController::class, 'show'])->name('records.consent.show');
     Route::post('records/{record}/consent', [RecordConsentController::class, 'store'])->name('records.consent.store');
+    Route::get('records/{record}/files', [RecordConsentController::class, 'index'])->name('records.files.index');
+    Route::get('records/{record}/files/{type}', [RecordConsentController::class, 'show'])->name('records.files.show');
+    Route::post('records/{record}/files/{type}', [RecordConsentController::class, 'store'])->name('records.files.store');
 
     // الاستيراد
     Route::get('records/import', [RecordImportController::class, 'page'])->name('records.import.page');
@@ -88,6 +91,7 @@ Route::group([
     Route::get('financiers/check-number', [FinancierController::class, 'checkNumber'])->name('financiers.checkNumber');
     Route::get('financiers/allocations', [FinancierController::class, 'allocations'])->name('financiers.allocations');
     Route::get('financiers/{financier}/attachment', [FinancierController::class, 'attachment'])->name('financiers.attachment');
+    Route::get('financiers/{financier}/receipt', [FinancierController::class, 'receipt'])->name('financiers.receipt');
     Route::post('financiers/print', [FinancierController::class, 'print'])->name('financiers.print');
     Route::post('financiers/archive', [FinancierController::class, 'archive'])->name('financiers.archive');
 

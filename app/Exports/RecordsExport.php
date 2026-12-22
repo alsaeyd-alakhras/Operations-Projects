@@ -87,7 +87,7 @@ class RecordsExport extends TextSafeValueBinder implements FromArray, WithHeadin
 
         // عمود «الإقرار» لمن يحق له رؤيته فقط (قيمته فارغة لغيره)
         if ($this->data->contains(fn ($item) => ($item['consent'] ?? null) !== null)) {
-            $cols['consent'] = ['الإقرار', 12, 'center'];
+            $cols['consent'] = ['ملف الخروج', 12, 'center'];
         }
 
         if ($this->includeFinancial) {

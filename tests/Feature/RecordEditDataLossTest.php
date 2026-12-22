@@ -155,7 +155,7 @@ class RecordEditDataLossTest extends TestCase
     public function test_done_changes_only_when_sent(): void
     {
         $user = $this->makeSuperAdmin();
-        $record = $this->fullRecord();
+        $record = $this->fullRecord(['consent_path' => 'consents/x.pdf', 'consent_name' => 'x.pdf']);
 
         $this->updateRecord($user, $record, $this->requiredPayload())->assertOk();
         $this->assertRecordHas($record, ['done' => 1]);

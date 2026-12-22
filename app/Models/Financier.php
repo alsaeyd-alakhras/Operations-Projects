@@ -34,6 +34,11 @@ class Financier extends Model
 
     public const ATTACHMENT_DIRECTORY = 'financier-files';
 
+    /** سند القبض: يُرفع إلزامياً عند تحديد «دفع المشروع» (قبض المال). */
+    public const RECEIPT_DIRECTORY = 'financier-receipts';
+
+    public const REASON_NEEDS_RECEIPT = 'ارفع سند القبض: لا يُحدد «دفع المشروع (قبض المال)» بدونه';
+
     /** أعلام المشروع (العمود => التسمية) بترتيب عرضها. */
     public const FLAGS = [
         'completion_project' => 'إنتهاء المشروع',
@@ -63,7 +68,7 @@ class Financier extends Model
     ];
 
     /** مسار المرفق لا يخرج للواجهة؛ يُفتح من route يفحص الصلاحية. */
-    protected $hidden = ['attachment_path'];
+    protected $hidden = ['attachment_path', 'receipt_path'];
 
     /**
      * رقم ممول الجمعية مخزّن «سنة + رقم الموازنة» (مفتاح الربط بالسجلات ولا يتغير)،
@@ -108,6 +113,17 @@ class Financier extends Model
     public function getTypeLabelAttribute(): string
     {
         return self::TYPES[$this->type] ?? self::TYPES[self::TYPE_EXTERNAL];
+    }
+
+    public function hasReceipt(): bool
+    {
+        return ! blank($this->receipt_path);
+    }
+
+    /** اسم من رفع سند القبض (للعرض). */
+    public function receiptUploaderName(): ?string
+    {
+        return $this->receipt_uploaded_by ? User::query()->whereKey($this->receipt_uploaded_by)->value('name') : null;
     }
 
     public function hasAttachment(): bool

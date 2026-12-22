@@ -1,5 +1,5 @@
 /*
- * ملف الإقرار: عمود الجدول، قسمه في نافذة السجل، والإرفاق الاختياري مع «تمت».
+ * ملف الخروج: عمود الجدول، قسمه في نافذة السجل، والإرفاق الاختياري مع «تمت».
  * الإعدادات: RecordsPage.config.consent (partials/consent-assets.blade.php). السيرفر هو الحكم على الصلاحية والنوع والحجم.
  * صفوف الجدول تصل مرمّزة (HTML)، ورد نافذة السجل نص خام.
  */
@@ -17,17 +17,13 @@
 
     function safe(value) { return RecordsTable.escape(RecordsTable.decode(value)); }
 
+    // زر «الملفات»: عدد المرفوع من ثلاثة، ويحمرّ لحالة منفذة بلا ملف خروج؛ التفاصيل في نافذة صغيرة
     function cell(data, type, row) {
-        if (type !== 'display') return row.consent || '';
-        var html = row.consent_url
-            ? '<a class="rec-consent__open" href="' + safe(row.consent_url) + '" target="_blank" rel="noopener" title="فتح ملف الإقرار" aria-label="فتح ملف الإقرار"><i class="fe fe-file-text" aria-hidden="true"></i> فتح</a>'
-            : '<span class="rec-consent__none">لم يُرفع</span>';
-        if (row.consent_upload_url) {
-            var label = row.consent_url ? 'استبدال ملف الإقرار' : 'رفع ملف الإقرار';
-            var busy = uploading[row.id] ? ' disabled' : '';
-            html += '<button type="button" class="rec-consent__upload" title="' + label + '" aria-label="' + label + '"' + busy + '><i class="fe fe-upload" aria-hidden="true"></i></button>';
-        }
-        return '<span class="rec-consent">' + html + '</span>';
+        var count = Number(row.files_count || 0);
+        if (type !== 'display') return count + '/3';
+        if (!row.files_url) return '<span class="rec-consent__none">' + count + '/3</span>';
+        var missing = !row.has_exit_file && Number(row.done) === 1;
+        return '<button type="button" class="rec-files-btn' + (missing ? ' is-missing' : '') + '" title="عرض ملفات الحالة" aria-label="عرض ملفات الحالة"><i class="fe fe-paperclip" aria-hidden="true"></i> ' + count + '/3</button>';
     }
 
     jQuery(function () {
@@ -63,7 +59,7 @@
             if (xhr.status === 422 && json.errors) return $.map(json.errors, function (messages) { return messages[0]; }).join(' ');
             if (xhr.status === 403) {
                 // رسائل السيرفر العربية أدق؛ رسالة الإطار الإنجليزية تُستبدل
-                return /[\u0600-\u06FF]/.test(json.message || '') ? json.message : 'ليست لديك صلاحية رفع ملف الإقرار لهذه الحالة.';
+                return /[\u0600-\u06FF]/.test(json.message || '') ? json.message : 'ليست لديك صلاحية رفع ملف الخروج لهذه الحالة.';
             }
             if (xhr.status === 404) return 'السجل غير موجود، حدّث الصفحة.';
             if (xhr.status === 401 || xhr.status === 419) return 'انتهت صلاحية الجلسة. حدّث الصفحة وسجّل الدخول ثم أعد الرفع.';
@@ -147,37 +143,7 @@
         }
 
         $(window).on('beforeunload.consent', function () {
-            if (!$.isEmptyObject(uploading)) return 'ملف الإقرار ما زال يُرفع.';
-        });
-
-        // ===== من الجدول =====
-
-        var $picker = $('<input type="file" class="d-none" id="consentTableFile" tabindex="-1" aria-hidden="true">')
-            .attr('accept', '.' + settings.extensions.join(',.')).appendTo('body');
-        var target = null;
-
-        $(document).on('click', '.rec-consent__upload', function () {
-            var row = page.table.row($(this).closest('tr')).data();
-            if (!row || !row.consent_upload_url || uploading[row.id]) return;
-            target = { id: row.id, url: RecordsTable.decode(row.consent_upload_url), replacing: !!row.consent_url, name: RecordsTable.decode(row.name) };
-            $picker.val('').trigger('click');
-        });
-        $picker.on('change', function () {
-            var file = this.files && this.files[0];
-            var row = target;
-            target = null;
-            if (!file || !row) return;
-            var problem = fileProblem(file);
-            if (problem) {
-                notice().error(problem);
-                return;
-            }
-            if (row.replacing && !confirm('سيحل «' + file.name + '» محل ملف الإقرار الحالي للمريض «' + row.name + '»، ولا يمكن استرجاع الملف السابق. متابعة؟')) return;
-            var $button = $('#records-table tbody tr').filter(function () {
-                var data = page.table.row(this).data();
-                return data && data.id === row.id;
-            }).find('.rec-consent__upload').prop('disabled', true);
-            uploadWithNotice(row.id, row.url, file, 'ملف إقرار «' + row.name + '»').promise.always(function () { $button.prop('disabled', false); });
+            if (!$.isEmptyObject(uploading)) return 'الملف ما زال يُرفع.';
         });
 
         // ===== نافذة السجل =====
@@ -237,7 +203,7 @@
                 formMessage('سيُرفع «' + file.name + '» بعد حفظ السجل.');
                 return;
             }
-            if (!current.uploadUrl || (current.hasFile && !confirm('سيحل «' + file.name + '» محل ملف الإقرار الحالي، ولا يمكن استرجاع الملف السابق. متابعة؟'))) {
+            if (!current.uploadUrl || (current.hasFile && !confirm('سيحل «' + file.name + '» محل ملف الخروج الحالي، ولا يمكن استرجاع الملف السابق. متابعة؟'))) {
                 input.value = '';
                 return;
             }
@@ -258,16 +224,16 @@
                         formCurrent(response.consent_url, response.consent_name);
                     }
                     formHint();
-                    formMessage('تم رفع ملف الإقرار.', 'ok');
+                    formMessage('تم رفع ملف الخروج.', 'ok');
                 }
-                if (!visible()) notice().success('تم رفع ملف الإقرار');
+                if (!visible()) notice().success('تم رفع ملف الخروج');
             }, function (reason) {
                 if (form && form.id === current.id) {
                     input.disabled = false;
                     input.value = '';
                     formMessage(reason, 'error');
                 }
-                if (!visible()) notice().error('لم يُرفع ملف الإقرار: ' + reason);
+                if (!visible()) notice().error('لم يُرفع ملف الخروج: ' + reason);
             });
         });
 
@@ -289,13 +255,95 @@
             var file = id && pending[id];
             if (!file) return;
             delete pending[id];
-            uploadWithNotice(id, page.url(settings.storeUrl, id), file, 'ملف الإقرار',
-                'أُضيف السجل، لكن لم يُرفع ملف الإقرار: ', ' ارفعه من عمود «الإقرار» أو من «تعديل».');
+            uploadWithNotice(id, page.url(settings.storeUrl, id), file, 'ملف الخروج',
+                'أُضيف السجل، لكن لم يُرفع ملف الخروج: ', ' ارفعه من عمود «الملفات» أو من «تعديل».');
         });
 
-        // ===== مع «تمت» =====
+        // ===== نافذة الملفات الصغيرة =====
+
+        var $files = $('#filesModal');
+        var filesRow = null; // الصف المفتوح: {id, name, url}
+
+        function filesError(message) { $('#filesModalError').text(message || '').toggleClass('d-none', !message); }
+
+        function renderFiles(json) {
+            var $list = $('#filesModalList').empty();
+            $.each(json.files || [], function (i, file) {
+                var $item = $('<div class="rec-files__item"></div>');
+                var $title = $('<div class="rec-files__title"></div>').append($('<span></span>').text(file.label));
+                $title.append($('<small></small>').text(file.required ? 'إلزامي عند «تمت»' : 'اختياري'));
+                $item.append($title);
+                var meta = file.uploaded
+                    ? (file.name || '') + ' — رفعه ' + (file.by || 'غير معروف') + (file.at ? ' في ' + file.at : '')
+                    : 'لم يُرفع';
+                $item.append($('<p class="rec-files__meta"></p>').text(meta));
+                var $actions = $('<div class="rec-files__actions"></div>');
+                if (file.url) {
+                    $actions.append($('<a class="rec-consent__open" target="_blank" rel="noopener"></a>').attr('href', file.url)
+                        .append('<i class="fe fe-external-link" aria-hidden="true"></i> فتح'));
+                }
+                if (file.upload_url) {
+                    var $input = $('<input type="file" class="rec-consent-input rec-files__input">')
+                        .attr('accept', '.' + settings.extensions.join(',.'))
+                        .attr('aria-label', (file.uploaded ? 'استبدال ' : 'رفع ') + file.label)
+                        .data('url', file.upload_url).data('replacing', file.uploaded).data('label', file.label);
+                    $actions.append($input);
+                }
+                $item.append($actions).append('<p class="rec-files__msg" role="status"></p>');
+                $list.append($item);
+            });
+            var $done = $('#filesModalDone');
+            if (json.done && json.done_by) $done.removeClass('d-none').text('أكّد «تمت العملية»: ' + json.done_by + (json.done_at ? ' في ' + json.done_at : ''));
+            else $done.addClass('d-none').text('');
+        }
+
+        function loadFiles() {
+            filesError('');
+            return $.getJSON(filesRow.url).done(renderFiles).fail(function (xhr) {
+                filesError(xhr.status === 403 ? 'ليست لديك صلاحية عرض ملفات هذه الحالة.' : 'تعذر تحميل الملفات، حاول مرة أخرى.');
+            });
+        }
+
+        $(document).on('click', '.rec-files-btn', function () {
+            var row = page.table.row($(this).closest('tr')).data();
+            if (!row || !row.files_url) return;
+            filesRow = { id: row.id, name: RecordsTable.decode(row.name), url: RecordsTable.decode(row.files_url) };
+            $('#filesModalName').text(filesRow.name);
+            $('#filesModalList').empty();
+            $('#filesModalDone').addClass('d-none');
+            loadFiles();
+            $files.modal('show');
+        });
+
+        $files.on('change', '.rec-files__input', function () {
+            var $input = $(this);
+            var file = this.files && this.files[0];
+            var $msg = $input.closest('.rec-files__item').find('.rec-files__msg').removeClass('is-error').text('');
+            if (!file || !filesRow) return;
+            var problem = fileProblem(file);
+            if (problem) { $input.val(''); $msg.addClass('is-error').text(problem); return; }
+            if ($input.data('replacing') && !confirm('سيحل «' + file.name + '» محل ' + $input.data('label') + ' الحالي، ولا يمكن استرجاع الملف السابق. متابعة؟')) { $input.val(''); return; }
+            var current = filesRow;
+            $input.prop('disabled', true);
+            $msg.text('جاري الرفع…');
+            send(current.id, RecordsTable.decode($input.data('url')), file, function (percent) { $msg.text('جاري الرفع… ' + percent + '%'); })
+                .promise.then(function () {
+                    page.reload();
+                    if (filesRow === current) loadFiles();
+                }, function (reason) {
+                    $input.prop('disabled', false).val('');
+                    $msg.addClass('is-error').text(reason);
+                });
+        });
+
+        // ===== مع «تمت»: ملف الخروج إلزامي، والهوية وأخرى اختياريان =====
 
         var $done = $('#doneModal');
+        var DONE_INPUTS = [
+            { type: 'exit', $input: $('#consentDoneFile'), label: 'ملف الخروج' },
+            { type: 'identity', $input: $('#consentDoneIdentity'), label: 'ملف الهوية' },
+            { type: 'other', $input: $('#consentDoneOther'), label: 'ملف «أخرى»' }
+        ];
         var $doneFile = $('#consentDoneFile');
         var doneUpload = null;
 
@@ -303,12 +351,14 @@
             $('#consentDoneMessage').text(message || '').attr('class', 'rec-consent-box__message' + (kind ? ' is-' + kind : ''));
         }
         function doneClearButton() { $('#consentDoneClear').toggle(!!$doneFile.val() && !$doneFile.prop('disabled')); }
+        function doneInputs(disabled) { $.each(DONE_INPUTS, function (i, item) { item.$input.prop('disabled', disabled); }); }
+        function chosen(item) { var input = item.$input[0]; return input && input.files && input.files[0]; }
 
         $done.on('show.bs.modal', function (event) {
             if (event.target !== this) return;
             var info = $done.data('rec') || {};
             var row = info.row || {};
-            $doneFile.val('').prop('disabled', false);
+            $.each(DONE_INPUTS, function (i, item) { item.$input.val('').prop('disabled', false); });
             doneMessage('');
             doneClearButton();
             $('#consentDone').toggle(!!row.consent_upload_url);
@@ -320,7 +370,7 @@
             // إغلاق النافذة أثناء الرفع يلغيه (ولا تُحدد «تمت»)
             if (doneUpload) doneUpload.abort();
         });
-        $doneFile.on('change', function () {
+        $done.on('change', 'input[type=file]', function () {
             var file = this.files && this.files[0];
             var problem = file ? fileProblem(file) : '';
             doneMessage(problem, problem ? 'error' : '');
@@ -332,43 +382,64 @@
             $doneFile.val('').trigger('change').trigger('focus');
         });
 
-        // «تمت» لا تُرسل إلا بعد رفع الملف المختار؛ بلا ملف تمضي مباشرة
-        page.on('done:before', function (payload) {
-            var input = $doneFile[0];
-            var file = input && input.files && input.files[0];
-            var url = payload.row && payload.row.consent_upload_url;
-            if (!file || !url) return;
-            var problem = fileProblem(file);
-            if (problem) {
-                doneMessage('');
-                return $.Deferred().reject(problem + ' أزل الملف للتأكيد بدونه.').promise();
-            }
-            $doneFile.prop('disabled', true);
-            doneClearButton();
-            doneMessage('جاري رفع الملف…');
-            var upload = send(payload.id, RecordsTable.decode(url), file, function (percent) { doneMessage('جاري رفع الملف… ' + percent + '%'); });
+        // يرفع الملفات المختارة واحداً بعد آخر؛ يرجع وعداً يُرفض برسالة عربية عند أول فشل
+        function uploadChosen(payload, items, index) {
+            if (index >= items.length) return $.Deferred().resolve().promise();
+            var item = items[index];
+            var url = settings.fileUrl ? settings.fileUrl.replace(':id', payload.id).replace(':type', item.type) : RecordsTable.decode(payload.row.consent_upload_url);
+            var upload = send(payload.id, url, chosen(item), function (percent) { doneMessage('جاري رفع ' + item.label + '… ' + percent + '%'); });
             doneUpload = upload;
             return upload.promise.then(function (response) {
                 doneUpload = null;
                 // إعادة المحاولة بعد فشل «تمت» لا ترفع الملف مرة ثانية
-                $doneFile.val('').prop('disabled', false);
-                doneMessage('تم رفع ملف الإقرار.', 'ok');
-                if (response.consent_url) {
-                    payload.row.consent_url = response.consent_url;
-                    $('#consentDoneCurrent').show();
-                    $('#consentDoneOpen').attr('href', response.consent_url);
+                item.$input.val('');
+                if (item.type === 'exit') {
+                    payload.row.has_exit_file = true;
+                    if (response.consent_url) {
+                        payload.row.consent_url = response.consent_url;
+                        $('#consentDoneCurrent').show();
+                        $('#consentDoneOpen').attr('href', response.consent_url);
+                    }
                 }
-                page.reload();
+                return uploadChosen(payload, items, index + 1);
             }, function (reason) {
                 doneUpload = null;
-                $doneFile.prop('disabled', false);
+                return $.Deferred().reject(item.label + ': ' + reason).promise();
+            });
+        }
+
+        // «تمت» لا تُرسل إلا بعد ملف الخروج (مرفوع سابقاً أو مختار الآن) ورفع كل المختار
+        page.on('done:before', function (payload) {
+            var items = $.grep(DONE_INPUTS, function (item) { return !!chosen(item); });
+            var hasExit = !!payload.row.has_exit_file || !!chosen(DONE_INPUTS[0]);
+            if (!hasExit) {
+                doneMessage('');
+                return $.Deferred().reject('ملف الخروج إلزامي: اختر ملف الخروج قبل تحديد «تمت العملية».').promise();
+            }
+            for (var i = 0; i < items.length; i++) {
+                var problem = fileProblem(chosen(items[i]));
+                if (problem) {
+                    doneMessage('');
+                    return $.Deferred().reject(items[i].label + ': ' + problem).promise();
+                }
+            }
+            if (!items.length) return;
+            doneInputs(true);
+            doneClearButton();
+            doneMessage('جاري رفع الملفات…');
+            return uploadChosen(payload, items, 0).then(function () {
+                doneInputs(false);
+                doneMessage('تم رفع الملفات.', 'ok');
+                page.reload();
+            }, function (reason) {
+                doneInputs(false);
                 doneMessage('');
                 doneClearButton();
+                page.reload();
                 if (!$done.hasClass('show')) {
-                    notice().error('لم يكتمل رفع ملف الإقرار ولم تُحدد «تمت»: ' + reason);
-                    page.reload();
+                    notice().error('لم يكتمل رفع الملفات ولم تُحدد «تمت»: ' + reason);
                 }
-                return $.Deferred().reject(reason + ' يمكنك إزالة الملف والتأكيد بدونه.').promise();
+                return $.Deferred().reject(reason).promise();
             });
         });
     });

@@ -114,6 +114,9 @@ class RecordController extends Controller
                     ->addColumn('consent', fn ($record) => $record->consentRowData($user)['consent'])
                     ->addColumn('consent_url', fn ($record) => $record->consentRowData($user)['consent_url'])
                     ->addColumn('consent_upload_url', fn ($record) => $record->consentRowData($user)['consent_upload_url'])
+                    ->addColumn('has_exit_file', fn ($record) => $record->consentRowData($user)['has_exit_file'])
+                    ->addColumn('files_count', fn ($record) => $record->consentRowData($user)['files_count'])
+                    ->addColumn('files_url', fn ($record) => $record->consentRowData($user)['files_url'])
                     ->addColumn('edit', function ($record) {
                         return $record->id;
                     })

@@ -19,6 +19,8 @@ class RecordWorkflow
 {
     public const REASON_ARCHIVED = 'الحالة مغلقة، استعدها أولاً';
 
+    public const REASON_NEEDS_EXIT_FILE = 'ارفع ملف الخروج أولاً: لا تُحدد «تمت العملية» بدونه';
+
     public const REASON_DONE_LOCKS_DECISION = 'ألغِ «تمت» قبل تغيير قرار الإدارة';
 
     public const REASON_DONE_LOCKS_BRANCH_REPLY = 'لا يمكن تعديل رد المكتب بعد «تمت»';
@@ -295,6 +297,10 @@ class RecordWorkflow
     {
         $this->assertMayToggleDone($user);
         $this->block('done', $done ? self::markDoneBlock($record) : self::unmarkDoneBlock($record));
+        // ملف الخروج إلزامي ويُرفع قبل «تمت»؛ زر «تمت» يبقى مفعلاً ليفتح نافذة الرفع
+        if ($done && ! $record->hasFile('exit')) {
+            $this->fail('done', self::REASON_NEEDS_EXIT_FILE);
+        }
         $record->done = $done ? 1 : 0;
     }
 

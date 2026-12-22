@@ -92,3 +92,24 @@ html.rec-dark .rec-consent-box__message.is-error { color: #ff8a8f; }
 .rec-consent-notice.rec-toast--ok { background: #1b7f55; }
 .rec-consent-notice.rec-toast--error { background: #c0262d; }
 html.rec-dark .rec-consent-notice:not(.rec-toast--ok):not(.rec-toast--error) { background: #343b45; }
+
+/* ---------- عمود «الملفات» ونافذتها الصغيرة ---------- */
+.rec-files-btn {
+    display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border: 1px solid var(--rec-line);
+    border-radius: 8px; background: var(--rec-surface); color: var(--rec-brand-strong); font-size: 12.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
+}
+.rec-files-btn:hover { border-color: var(--rec-brand); background: var(--rec-brand-tint); }
+.rec-files-btn:focus-visible { outline: 2px solid var(--rec-brand); outline-offset: 2px; }
+.rec-files-btn.is-missing { border-color: #c0262d; color: #c0262d; }
+html.rec-dark .rec-files-btn.is-missing { border-color: #ff8a8f; color: #ff8a8f; }
+.rec-files__item { padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--rec-line); border-radius: 10px; background: var(--rec-surface-2); }
+.rec-files__title { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 700; font-size: 13.5px; }
+.rec-files__title small { color: var(--rec-muted); font-weight: 500; }
+.rec-files__meta { margin: 4px 0 0; color: var(--rec-muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.rec-files__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.rec-files__msg { margin: 6px 0 0; font-size: 12.5px; font-weight: 600; }
+.rec-files__msg.is-error { color: #c0262d; }
+html.rec-dark .rec-files__msg.is-error { color: #ff8a8f; }
+.rec-files__done { margin-top: 4px; color: var(--rec-muted); font-size: 12.5px; }
+.rec-consent-required { color: #c0262d; font-weight: 700; }
+html.rec-dark .rec-consent-required { color: #ff8a8f; }

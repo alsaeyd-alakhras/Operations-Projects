@@ -434,7 +434,7 @@ class RecordStagePagesTest extends TestCase
         $this->makeRecord(['branch_id' => $branch->id, 'date' => '2002-01-01']);
 
         $export = $this->export($this->makeUser(self::REPORTS), ['filters' => '{}', 'stage' => 'new']);
-        $column = array_search('الإقرار', $export->headings(), true);
+        $column = array_search('ملف الخروج', $export->headings(), true);
         $this->assertNotFalse($column);
         $this->assertSame(['مرفوع', 'لم يُرفع'], array_column($export->array(), $column));
 
@@ -445,7 +445,7 @@ class RecordStagePagesTest extends TestCase
         foreach ($hidden as $user) {
             $export = $this->export($user, ['filters' => '{}', 'stage' => 'new']);
             $this->assertCount(2, $export->array());
-            $this->assertNotContains('الإقرار', $export->headings());
+            $this->assertNotContains('ملف الخروج', $export->headings());
         }
     }
 
@@ -593,6 +593,9 @@ class RecordStagePagesTest extends TestCase
 
     private function markDone(User $user, Record $record): TestResponse
     {
+        // «تمت العملية» تحتاج ملف الخروج مرفوعاً أولاً
+        Record::withoutEvents(fn () => Record::withoutGlobalScopes()->whereKey($record->id)->whereNull('consent_path')->update(['consent_path' => 'consents/x.pdf', 'consent_name' => 'x.pdf']));
+
         return $this->ajaxAs($user)->post(route('records.markDone', $record->id));
     }
 

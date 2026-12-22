@@ -84,6 +84,7 @@ class FinancierController extends Controller
                 ->editColumn('done_cases', fn (Financier $financier) => (int) $financier->done_cases)
                 ->addColumn('incomplete', fn (Financier $financier) => $financier->isIncomplete())
                 ->addColumn('edit', fn (Financier $financier) => $financier->id)
+                ->addColumn('receipt_url', fn (Financier $financier) => $financier->hasReceipt() ? route('financiers.receipt', $financier->id) : null)
                 ->addColumn('attachment_url', fn (Financier $financier) => $financier->hasAttachment() ? route('financiers.attachment', $financier->id) : null)
                 ->with($this->totals($query))
                 ->make(true);
@@ -220,6 +221,7 @@ class FinancierController extends Controller
         $this->authorize('create', Financier::class);
         $type = $this->requestedType($request);
         $upload = $this->checkedAttachment($request);
+        $receipt = $this->checkedReceipt($request, new Financier);
 
         if ($type === Financier::TYPE_ASSOCIATION) {
             // الرقم من برنامج التخصيصات لا من الطلب؛ الاسم والمبلغ يعبّآن منه ويعدّلهما المستخدم
@@ -239,7 +241,7 @@ class FinancierController extends Controller
         }
 
         // الأرشفة لها مسارها وصلاحيتها: الممول الجديد غير مؤرشف دائماً
-        $financier = $this->saveWithAttachment(new Financier, ['type' => $type] + $this->financierData($request, $data), $upload);
+        $financier = $this->saveWithAttachment(new Financier, ['type' => $type] + $this->financierData($request, $data), $upload, $receipt, $request->user()->id);
         $this->log($request, 'create', 'تم اضافة ممول جديد [ '.$financier->name.' ]');
 
         return redirect()->route('financiers.index')->with('success', 'تم اضافة ممول جديد بنجاح، رقمه '.Financier::displayNumber($financier->financier_number));
@@ -294,6 +296,18 @@ class FinancierController extends Controller
         return UploadedDocument::response($path, $extension, (string) $financier->attachment_name, 'مرفق التخصيص', 'allocation-'.$financier->id);
     }
 
+    /** فتح سند القبض لمن يعرض الممولين (عرض داخل المتصفح لا تنزيل). */
+    public function receipt(Financier $financier)
+    {
+        $this->authorize('view', Financier::class);
+
+        $path = (string) $financier->receipt_path;
+        $extension = UploadedDocument::storedExtension($path, Financier::RECEIPT_DIRECTORY);
+        abort_if($extension === null || ! Storage::disk(UploadedDocument::DISK)->exists($path), 404, 'لا يوجد سند قبض لهذا الممول.');
+
+        return UploadedDocument::response($path, $extension, (string) $financier->receipt_name, 'سند القبض', 'receipt-'.$financier->id);
+    }
+
     public function edit(Financier $financier)
     {
         $this->authorize('update', Financier::class);
@@ -311,6 +325,7 @@ class FinancierController extends Controller
         // ممول الجمعية يبقى كذلك؛ والخارجي يمكن ربطه بتخصيص دون تغيير رقمه ولا لمس سجلاته
         $type = $financier->isAssociation() ? Financier::TYPE_ASSOCIATION : $this->requestedType($request);
         $upload = $this->checkedAttachment($request);
+        $receipt = $this->checkedReceipt($request, $financier);
 
         if ($type === Financier::TYPE_ASSOCIATION) {
             $data = $request->validate($this->rules(), [], $this->attributeNames());
@@ -331,7 +346,7 @@ class FinancierController extends Controller
         }
 
         // archive لا يتغير هنا: تعديل ممول مؤرشف يبقيه في الأرشيف
-        $this->saveWithAttachment($financier, ['type' => $type] + $this->financierData($request, $data), $upload);
+        $this->saveWithAttachment($financier, ['type' => $type] + $this->financierData($request, $data), $upload, $receipt, $request->user()->id);
         $this->log($request, 'update', 'تم تعديل الممول [ '.$financier->name.' ]');
 
         return $this->backToTab($financier->archive)->with('success', 'تم تعديل بيانات الممول بنجاح');
@@ -655,10 +670,44 @@ class FinancierController extends Controller
         return [$file, UploadedDocument::verifiedExtension($file, 'attachment')];
     }
 
-    /** يحفظ الممول، ومعه المرفق الجديد إن وجد (ويحذف السابق بعد نجاح الحفظ). */
-    private function saveWithAttachment(Financier $financier, array $data, ?array $upload): Financier
+    /**
+     * سند القبض: إلزامي عند تحديد «دفع المشروع»، إما برفع ملف الآن أو بسند مرفوع سابقاً.
+     * يرجع [الملف، امتداده] أو null. @throws ValidationException
+     */
+    private function checkedReceipt(Request $request, Financier $financier): ?array
+    {
+        $upload = null;
+        if ($request->file('receipt') !== null) {
+            $file = UploadedDocument::file($request, 'receipt');
+            $upload = [$file, UploadedDocument::verifiedExtension($file, 'receipt')];
+        }
+        // يُلزم السند عند تحديد القبض لأول مرة (الممولون المقبوضون سابقاً لا يُطلب منهم عند تعديل غيره)
+        $alreadyReceived = $financier->exists && (int) $financier->push_project === 1;
+        if ($request->has('push_project') && ! $alreadyReceived && $upload === null && ! $financier->hasReceipt()) {
+            throw ValidationException::withMessages(['receipt' => Financier::REASON_NEEDS_RECEIPT]);
+        }
+
+        return $upload;
+    }
+
+    /** يحفظ الممول، ومعه المرفق وسند القبض الجديدان إن وُجدا (ويحذف السابق بعد نجاح الحفظ). */
+    private function saveWithAttachment(Financier $financier, array $data, ?array $upload, ?array $receipt = null, ?int $userId = null): Financier
     {
         $old = $financier->attachment_path;
+        $oldReceipt = $financier->receipt_path;
+        $receiptPath = null;
+        if ($receipt) {
+            [$file, $extension] = $receipt;
+            UploadedDocument::denyDirectWebAccess(Financier::RECEIPT_DIRECTORY);
+            $receiptPath = $file->storeAs(Financier::RECEIPT_DIRECTORY, Str::random(40).'.'.$extension, UploadedDocument::DISK);
+            abort_unless($receiptPath, 500, 'تعذر حفظ الملف على السيرفر.');
+            $financier->forceFill([
+                'receipt_path' => $receiptPath,
+                'receipt_name' => mb_substr(UploadedDocument::safeName($file->getClientOriginalName(), $extension, 'سند القبض'), 0, 255),
+                'receipt_uploaded_at' => now(),
+                'receipt_uploaded_by' => $userId,
+            ]);
+        }
         $path = null;
         if ($upload) {
             [$file, $extension] = $upload;
@@ -674,14 +723,19 @@ class FinancierController extends Controller
         try {
             $financier->fill($data)->save();
         } catch (Throwable $exception) {
-            if ($path) {
-                Storage::disk(UploadedDocument::DISK)->delete($path);
+            foreach ([$path, $receiptPath] as $created) {
+                if ($created) {
+                    Storage::disk(UploadedDocument::DISK)->delete($created);
+                }
             }
 
             throw $exception;
         }
         if ($path && $old) {
             Storage::disk(UploadedDocument::DISK)->delete($old);
+        }
+        if ($receiptPath && $oldReceipt) {
+            Storage::disk(UploadedDocument::DISK)->delete($oldReceipt);
         }
 
         return $financier;
@@ -694,6 +748,7 @@ class FinancierController extends Controller
             'name' => 'الاسم',
             'type' => 'نوع الممول',
             'attachment' => 'مرفق التخصيص',
+            'receipt' => 'سند القبض',
             'stage' => 'المرحلة',
             'maneger_name' => 'المدير',
             'amount_ils' => 'المبلغ',

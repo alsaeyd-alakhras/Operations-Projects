@@ -12,7 +12,7 @@
     var financier = query.get('financier');
 
     // قبل جاهزية الصفحة: يدخل في أول طلب للجدول
-    if (payment === 'unpaid' || payment === 'paid_unfunded') page.params.payment = payment;
+    if (payment === 'unfunded' || payment === 'ready') page.params.payment = payment;
 
     jQuery(function () {
         var $table = $('#records-table');
@@ -200,7 +200,6 @@
                 }
             }
             html += '<p class="rec-payout__sum">سيُصرف لـ <strong>' + number(json.count) + '</strong> حالة بمجموع <strong>' + number(json.total) + '</strong></p>';
-            if (json.unfunded) html += '<p class="rec-payout__warn">تنبيه: ' + number(json.unfunded) + ' حالة لم يُقبض مبلغها من الممول بعد.</p>';
             if (json.multiple.length) html += '<p class="rec-payout__warn">هويات لها أكثر من حالة مستحقة (تُصرف كلها): <bdi>' + text(json.multiple.join('، ')) + '</bdi></p>';
             if (json.by_doctor.length) {
                 html += table(['الطبيب', 'عدد الحالات', 'المجموع'], json.by_doctor.map(function (row) {

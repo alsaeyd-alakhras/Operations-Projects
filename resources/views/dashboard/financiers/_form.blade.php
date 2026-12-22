@@ -133,6 +133,18 @@
                 @endforeach
             </div>
         </section>
+        <section class="rec-section" id="receiptSection">
+            <h6 class="rec-section__title">سند القبض <small>(إلزامي عند تحديد «دفع المشروع (قبض المال)»)</small></h6>
+            @if ($financier->hasReceipt())
+                <p class="fin-note"><i class="fe fe-paperclip"></i> <a href="{{ route('financiers.receipt', $financier->id) }}" target="_blank" rel="noopener">{{ $financier->receipt_name }}</a>
+                    — رفعه {{ $financier->receiptUploaderName() ?? 'غير معروف' }} {{ $financier->receipt_uploaded_at?->format('Y-m-d H:i') }} (رفع ملف جديد يستبدله)</p>
+            @endif
+            <input type="file" name="receipt" id="receipt" class="form-control-file" accept=".{{ implode(',.', \App\Support\UploadedDocument::EXTENSIONS) }}">
+            <p class="fin-note">PDF أو صورة أو مستند Word، حتى {{ floor(\App\Support\UploadedDocument::uploadLimit() / 1048576) }} ميجابايت.</p>
+            @error('receipt')
+                <p class="fin-note fin-note--danger">{{ $message }}</p>
+            @enderror
+        </section>
     </div>
     <div class="rec-form__foot">
         <a href="{{ route('financiers.index', $financier->archive ? ['archive' => 1] : []) }}" class="rec-btn"><i class="fe fe-x"></i> إلغاء</a>

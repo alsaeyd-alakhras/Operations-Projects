@@ -75,7 +75,6 @@ class DisbursementController extends Controller
             'by_doctor' => $this->columnAllowed('doctor') ? $plan['by_doctor'] : [],
             'count' => $plan['count'],
             'total' => $plan['total'],
-            'unfunded' => $plan['unfunded'],
             'signature' => $plan['signature'],
         ] + $extra);
     }

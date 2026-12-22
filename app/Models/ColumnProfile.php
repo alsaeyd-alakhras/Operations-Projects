@@ -29,7 +29,7 @@ class ColumnProfile extends Model
         'branch_notes' => 'ملاحظات الفرع',
         'management_status' => 'موافقة الإدارة',
         'nomination_source' => 'جهة الترشيح',
-        'consent' => 'الإقرار',
+        'consent' => 'الملفات',
         'amount' => 'التكلفة',
         'doctor_share' => 'حصة الطبيب',
         'anesthesia' => 'طبيب التخدير',
@@ -85,7 +85,7 @@ class ColumnProfile extends Model
         'closed_at' => ['closed_at', 'closed_at_label'],
         'funded' => ['funded_label'],
         'paid' => ['paid_label', 'paid_on_sql', 'disbursement_id'],
-        'consent' => ['consent', 'consent_url', 'consent_upload_url', 'consent_name', 'consent_path', 'consent_uploaded_at', 'consent_uploaded_by'],
+        'consent' => ['consent', 'consent_url', 'consent_upload_url', 'consent_name', 'consent_path', 'consent_uploaded_at', 'consent_uploaded_by', 'has_exit_file', 'files_count', 'files_url', 'identity_path', 'identity_name', 'identity_uploaded_at', 'identity_uploaded_by', 'other_path', 'other_name', 'other_uploaded_at', 'other_uploaded_by'],
     ];
 
     /** مفتاح فلتر الواجهة => اسم العمود (حيث يختلفان). */

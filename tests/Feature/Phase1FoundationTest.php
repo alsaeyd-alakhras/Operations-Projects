@@ -49,7 +49,7 @@ class Phase1FoundationTest extends TestCase
 
         $this->assertSame(['name', 'nomination_source'], $user->allowedRecordColumns());
         $this->assertFalse(Record::userCanViewConsent($user));
-        $this->assertSame(['consent' => null, 'consent_url' => null, 'consent_upload_url' => null], $record->consentRowData($user));
+        $this->assertSame(['consent' => null, 'consent_url' => null, 'consent_upload_url' => null, 'has_exit_file' => null, 'files_count' => null, 'files_url' => null], $record->consentRowData($user));
 
         $json = $this->ajaxAs($user)->get(route('records.index', ['draw' => 1]))->assertOk()->json('data.0');
         $this->assertNull($json['consent_name']);

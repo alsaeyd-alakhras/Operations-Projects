@@ -153,8 +153,8 @@ class Record extends Model
 
     /** شرائح «تم التنفيذ»: قيمة طلب payment. */
     public const PAYMENT_FILTERS = [
-        'unpaid' => 'بانتظار الصرف',
-        'paid_unfunded' => 'مصروفة بانتظار القبض',
+        'unfunded' => 'لم يُقبض من الممول',
+        'ready' => 'تم القبض ولم يُصرف',
     ];
 
     /** حقل «خاص» مخفي حالياً (config/records.php)؛ كل ما يخصه في الواجهة والتقارير يمر من هنا. */
@@ -211,7 +211,7 @@ class Record extends Model
     // done_at / done_by يختمهما الموديل، وأعمدة الإقرار تُكتب عبر replaceConsent فقط (ليست fillable)
 
     /** مسار الملف لا يخرج للواجهة أبداً؛ يُفتح من route يفحص الصلاحية. */
-    protected $hidden = ['consent_path'];
+    protected $hidden = ['consent_path', 'identity_path', 'other_path'];
 
     protected $casts = [
         'distributed' => 'boolean',
@@ -220,6 +220,8 @@ class Record extends Model
         'closed_at' => 'datetime',
         'paid_amount' => 'integer',
         'consent_uploaded_at' => 'datetime',
+        'identity_uploaded_at' => 'datetime',
+        'other_uploaded_at' => 'datetime',
     ];
 
     public function branch(): BelongsTo
@@ -281,8 +283,8 @@ class Record extends Model
         $table = $query->getModel()->getTable();
 
         return match ($payment) {
-            'unpaid' => $query->whereNull($table.'.disbursement_id'),
-            'paid_unfunded' => $query->whereNotNull($table.'.disbursement_id')->whereRaw('NOT '.self::fundedSql($table)),
+            'unfunded' => $query->whereRaw('NOT '.self::fundedSql($table)),
+            'ready' => $query->whereNull($table.'.disbursement_id')->whereRaw(self::fundedSql($table)),
             default => $query,
         };
     }
@@ -459,13 +461,42 @@ class Record extends Model
         return $allowed === null || in_array('consent', $allowed, true);
     }
 
-    /** الرفع والاستبدال: صلاحية records.consent، لغير الفروع، وليس في الأرشيف. */
+    /** الرفع والاستبدال: صلاحية records.consent أو «تمت» (من يحدد التنفيذ يرفق ملف الخروج)، لغير الفروع، وليس في الأرشيف. */
     public function userCanUploadConsent(User $user): bool
     {
-        return ! $user->isBranchUser() && ! $this->isArchived() && $user->can('consent', self::class);
+        return ! $user->isBranchUser() && ! $this->isArchived()
+            && ($user->can('consent', self::class) || $user->can('done', self::class));
     }
 
-    /** مفاتيح صف الجدول الخاصة بالإقرار (كلها null لمن لا يحق له). */
+    /**
+     * أنواع ملفات الحالة: النوع => [التسمية، بادئة الأعمدة]. ملف الخروج هو ملف الإقرار القائم (consent_*)
+     * وهو الإلزامي عند «تمت»، والآخران اختياريان.
+     */
+    public const FILE_TYPES = [
+        'exit' => ['label' => 'ملف الخروج', 'prefix' => 'consent'],
+        'identity' => ['label' => 'ملف الهوية', 'prefix' => 'identity'],
+        'other' => ['label' => 'أخرى', 'prefix' => 'other'],
+    ];
+
+    public static function fileTypeOrFail(string $type): string
+    {
+        abort_unless(isset(self::FILE_TYPES[$type]), 404);
+
+        return $type;
+    }
+
+    public function hasFile(string $type): bool
+    {
+        return ! blank($this->getAttribute(self::FILE_TYPES[$type]['prefix'].'_path'));
+    }
+
+    /** عدد الملفات المرفوعة (0-3). */
+    public function filesCount(): int
+    {
+        return count(array_filter(array_keys(self::FILE_TYPES), fn (string $type) => $this->hasFile($type)));
+    }
+
+    /** مفاتيح صف الجدول الخاصة بالإقرار/الملفات (كلها null لمن لا يحق له). */
     public function consentRowData(User $user): array
     {
         $canView = self::userCanViewConsent($user);
@@ -474,18 +505,63 @@ class Record extends Model
             'consent' => $canView ? $this->consent_label : null,
             'consent_url' => $canView && $this->hasConsent() ? route('records.consent.show', $this->getKey()) : null,
             'consent_upload_url' => $this->userCanUploadConsent($user) ? route('records.consent.store', $this->getKey()) : null,
+            'has_exit_file' => ($canView || $this->userCanUploadConsent($user)) ? $this->hasFile('exit') : null,
+            'files_count' => $canView ? $this->filesCount() : null,
+            'files_url' => $canView ? route('records.files.index', $this->getKey()) : null,
         ];
     }
 
-    /** تسجيل ملف مرفوع (محفوظ مسبقاً على CONSENT_DISK) وحذف السابق. */
+    /** تفاصيل الملفات للنافذة الصغيرة: لكل نوع الاسم ومن رفعه ومتى ورابط الفتح. */
+    public function filesDetail(User $user): array
+    {
+        $canView = self::userCanViewConsent($user);
+        $canUpload = $this->userCanUploadConsent($user);
+        $uploaders = User::query()->whereIn('id', array_filter([
+            $this->consent_uploaded_by, $this->identity_uploaded_by, $this->other_uploaded_by, $this->done_by,
+        ]))->pluck('name', 'id');
+
+        $files = [];
+        foreach (self::FILE_TYPES as $type => $meta) {
+            $prefix = $meta['prefix'];
+            $has = $this->hasFile($type);
+            $files[] = [
+                'type' => $type,
+                'label' => $meta['label'],
+                'required' => $type === 'exit',
+                'uploaded' => $has,
+                'name' => $has ? $this->getAttribute($prefix.'_name') : null,
+                'by' => $has ? ($uploaders[$this->getAttribute($prefix.'_uploaded_by')] ?? null) : null,
+                'at' => $has ? $this->getAttribute($prefix.'_uploaded_at')?->format('Y-m-d H:i') : null,
+                'url' => $canView && $has ? route('records.files.show', [$this->getKey(), $type]) : null,
+                'upload_url' => $canUpload ? route('records.files.store', [$this->getKey(), $type]) : null,
+            ];
+        }
+
+        return [
+            'record_id' => $this->getKey(),
+            'files' => $files,
+            'done' => $this->isDone(),
+            'done_by' => $this->isDone() ? ($uploaders[$this->done_by] ?? null) : null,
+            'done_at' => $this->isDone() ? $this->done_at?->format('Y-m-d H:i') : null,
+        ];
+    }
+
+    /** تسجيل ملف الخروج (الإقرار) المرفوع. */
     public function replaceConsent(string $path, string $originalName, ?int $userId): bool
     {
-        $old = $this->consent_path;
+        return $this->replaceFile('exit', $path, $originalName, $userId);
+    }
+
+    /** تسجيل ملف مرفوع (محفوظ مسبقاً على CONSENT_DISK) من نوع معين وحذف السابق. */
+    public function replaceFile(string $type, string $path, string $originalName, ?int $userId): bool
+    {
+        $prefix = self::FILE_TYPES[$type]['prefix'];
+        $old = $this->getAttribute($prefix.'_path');
         $saved = $this->forceFill([
-            'consent_path' => $path,
-            'consent_name' => mb_substr($originalName, 0, 255),
-            'consent_uploaded_at' => now(),
-            'consent_uploaded_by' => $userId,
+            $prefix.'_path' => $path,
+            $prefix.'_name' => mb_substr($originalName, 0, 255),
+            $prefix.'_uploaded_at' => now(),
+            $prefix.'_uploaded_by' => $userId,
         ])->save();
 
         if ($saved && $old && $old !== $path) {
@@ -497,8 +573,11 @@ class Record extends Model
 
     public function deleteConsentFile(): void
     {
-        if ($this->consent_path) {
-            Storage::disk(self::CONSENT_DISK)->delete($this->consent_path);
+        foreach (self::FILE_TYPES as $type => $meta) {
+            $path = $this->getAttribute($meta['prefix'].'_path');
+            if ($path) {
+                Storage::disk(self::CONSENT_DISK)->delete($path);
+            }
         }
     }
 

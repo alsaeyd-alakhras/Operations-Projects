@@ -8,7 +8,9 @@ use App\Models\Financier;
 use App\Models\Record;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Mccarlosen\LaravelMpdf\Facades\LaravelMpdf as PDF;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
@@ -258,8 +260,17 @@ class FinancierPageTest extends TestCase
 
     public function test_the_archive_flag_is_ignored_on_create(): void
     {
+        Storage::fake('local');
+        $receipt = UploadedFile::fake()->createWithContent('سند.pdf', "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF");
+
+        // تحديد القبض لأول مرة بلا سند مرفوض
         $this->actingAs($this->makeUser(['financiers.create']))
             ->post(route('financiers.store'), $this->form(['financier_number' => 30, 'archive' => 1, 'push_project' => 'on']))
+            ->assertSessionHasErrors('receipt');
+        $this->assertDatabaseMissing('financiers', ['financier_number' => '30']);
+
+        $this->actingAs($this->makeUser(['financiers.create']))
+            ->post(route('financiers.store'), $this->form(['financier_number' => 30, 'archive' => 1, 'push_project' => 'on', 'receipt' => $receipt]))
             ->assertSessionHasNoErrors();
 
         $this->assertDatabaseHas('financiers', ['financier_number' => '30', 'archive' => 0, 'push_project' => 1, 'completion_project' => 0]);

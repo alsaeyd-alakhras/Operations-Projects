@@ -29,7 +29,7 @@ class RecordWorkflowTest extends TestCase
         $branchId = $this->branch()->id;
 
         foreach ([['branch_id' => $branchId], []] as $attributes) {
-            $record = $this->makeRecord($attributes);
+            $record = $this->makeRecord($attributes + ['consent_path' => 'consents/x.pdf', 'consent_name' => 'x.pdf']);
             $this->decide($manager, $record, ['management_status' => 'approved'])->assertOk()
                 ->assertJson(['previous_stage' => 'new', 'stage' => 'nomination', 'moved' => true]);
             $this->ajaxAs($operator)->post(route('records.markDone', $record->id))->assertOk()->assertJson(['stage' => 'done']);
@@ -157,12 +157,12 @@ class RecordWorkflowTest extends TestCase
         $operator = $this->makeUser(self::OPERATOR);
         $branchId = $this->branch()->id;
         $records = [
-            $this->makeRecord(['branch_id' => $branchId]),
-            $this->makeRecord(['branch_id' => $branchId, 'eligible' => true]),
-            $this->makeRecord(['branch_id' => $branchId, 'eligible' => false, 'branch_notes' => 'لا']),
-            $this->makeRecord(['branch_id' => $branchId, 'eligible' => true, 'management_status' => 'pending']),
-            $this->makeRecord(['branch_id' => $branchId, 'management_status' => 'rejected', 'management_notes' => 'سبب']),
-            $this->fullRecord(['done' => 0]),
+            $this->makeRecord(['consent_path' => 'consents/x.pdf', 'consent_name' => 'x.pdf', 'branch_id' => $branchId]),
+            $this->makeRecord(['consent_path' => 'consents/x.pdf', 'consent_name' => 'x.pdf', 'branch_id' => $branchId, 'eligible' => true]),
+            $this->makeRecord(['consent_path' => 'consents/x.pdf', 'consent_name' => 'x.pdf', 'branch_id' => $branchId, 'eligible' => false, 'branch_notes' => 'لا']),
+            $this->makeRecord(['consent_path' => 'consents/x.pdf', 'consent_name' => 'x.pdf', 'branch_id' => $branchId, 'eligible' => true, 'management_status' => 'pending']),
+            $this->makeRecord(['consent_path' => 'consents/x.pdf', 'consent_name' => 'x.pdf', 'branch_id' => $branchId, 'management_status' => 'rejected', 'management_notes' => 'سبب']),
+            $this->fullRecord(['consent_path' => 'consents/x.pdf', 'consent_name' => 'x.pdf', 'done' => 0]),
         ];
 
         foreach ($records as $record) {
@@ -192,7 +192,7 @@ class RecordWorkflowTest extends TestCase
     public function test_done_can_be_undone_and_locks_the_management_decision(): void
     {
         $user = $this->makeUser([...self::OPERATOR, 'records.management']);
-        $record = $this->makeRecord(['branch_id' => $this->branch()->id, 'eligible' => true, 'management_status' => 'approved']);
+        $record = $this->makeRecord(['consent_path' => 'consents/x.pdf', 'consent_name' => 'x.pdf', 'branch_id' => $this->branch()->id, 'eligible' => true, 'management_status' => 'approved']);
         $this->actingAs($user);
         app(RecordWorkflow::class)->markDone($record, $user);
 
