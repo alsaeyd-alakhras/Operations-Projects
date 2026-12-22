@@ -61,7 +61,7 @@
                 <section class="st" id="statistics" aria-labelledby="stTitle">
                     <header class="st-head">
                         <h2 class="st-title" id="stTitle">إحصائيات يافا</h2>
-                        <p class="st-note">{{ $statistics['includesArchive'] ? 'تشمل كل الصفحات بما فيها الحالات المغلقة.' : 'لا تشمل الحالات المغلقة (تحتاج صلاحية عرضها).' }}</p>
+                        <p class="st-note">{{ $statistics['includesArchive'] ? 'تشمل كل الصفحات بما فيها الأرشيف.' : 'لا تشمل الأرشيف (تحتاج صلاحية عرضها).' }}</p>
                     </header>
 
                     <form class="st-filters" id="stFilters" autocomplete="off">

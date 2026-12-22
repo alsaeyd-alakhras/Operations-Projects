@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Exports\FinanciersExport;
 use App\Http\Controllers\Concerns\RecordColumnAccess;
 use App\Models\Financier;
+use App\Models\FinancierNotice;
 use App\Models\Logs;
 use App\Models\Record;
 use App\Services\AllocationClient;
@@ -71,6 +72,7 @@ class FinancierController extends Controller
             $query = $this->filteredQuery($request, $archived);
 
             $table = DataTables::of($query);
+            $noticeCounts = FinancierNotice::query()->selectRaw('financier_id, COUNT(*) AS total')->groupBy('financier_id')->pluck('total', 'financier_id');
             if ($costs) {
                 $table->editColumn('cost_total', fn (Financier $financier) => (float) $financier->cost_total)
                     ->editColumn('remaining', fn (Financier $financier) => $financier->remaining === null ? null : (float) $financier->remaining);
@@ -84,6 +86,7 @@ class FinancierController extends Controller
                 ->editColumn('done_cases', fn (Financier $financier) => (int) $financier->done_cases)
                 ->addColumn('incomplete', fn (Financier $financier) => $financier->isIncomplete())
                 ->addColumn('edit', fn (Financier $financier) => $financier->id)
+                ->addColumn('notices_count', fn (Financier $financier) => $noticeCounts[$financier->id] ?? 0)
                 ->addColumn('receipt_url', fn (Financier $financier) => $financier->hasReceipt() ? route('financiers.receipt', $financier->id) : null)
                 ->addColumn('attachment_url', fn (Financier $financier) => $financier->hasAttachment() ? route('financiers.attachment', $financier->id) : null)
                 ->with($this->totals($query))
@@ -306,6 +309,57 @@ class FinancierController extends Controller
         abort_if($extension === null || ! Storage::disk(UploadedDocument::DISK)->exists($path), 404, 'لا يوجد سند قبض لهذا الممول.');
 
         return UploadedDocument::response($path, $extension, (string) $financier->receipt_name, 'سند القبض', 'receipt-'.$financier->id);
+    }
+
+    /** رفع إشعار صرف أو كشف تحويل على الممول (اختياري، ملف في كل مرة، ولأكثر من دفعة). */
+    public function storeNotice(Request $request, Financier $financier)
+    {
+        $this->authorize('update', Financier::class);
+        $file = UploadedDocument::file($request, 'notice');
+        $extension = UploadedDocument::verifiedExtension($file, 'notice');
+        UploadedDocument::denyDirectWebAccess(FinancierNotice::DIRECTORY);
+        $path = $file->storeAs(FinancierNotice::DIRECTORY, Str::random(40).'.'.$extension, UploadedDocument::DISK);
+        abort_unless($path, 500, 'تعذر حفظ الملف على السيرفر.');
+
+        try {
+            $financier->notices()->create([
+                'path' => $path,
+                'name' => mb_substr(UploadedDocument::safeName($file->getClientOriginalName(), $extension, 'إشعار صرف'), 0, 255),
+                'uploaded_by' => $request->user()->id,
+                'uploaded_by_name' => $request->user()->name,
+            ]);
+        } catch (Throwable $exception) {
+            Storage::disk(UploadedDocument::DISK)->delete($path);
+
+            throw $exception;
+        }
+        $this->log($request, 'update', 'تم رفع إشعار صرف للممول [ '.$financier->name.' ]');
+
+        return redirect()->to(route('financiers.edit', $financier->id).'#notices')->with('success', 'تم رفع الإشعار');
+    }
+
+    /** فتح إشعار لمن يعرض الممولين (داخل المتصفح). */
+    public function showNotice(Financier $financier, FinancierNotice $notice)
+    {
+        $this->authorize('view', Financier::class);
+        abort_unless($notice->financier_id === $financier->id, 404);
+
+        $extension = UploadedDocument::storedExtension((string) $notice->path, FinancierNotice::DIRECTORY);
+        abort_if($extension === null || ! Storage::disk(UploadedDocument::DISK)->exists($notice->path), 404, 'الملف غير موجود.');
+
+        return UploadedDocument::response($notice->path, $extension, (string) $notice->name, 'إشعار صرف', 'notice-'.$notice->id);
+    }
+
+    public function destroyNotice(Request $request, Financier $financier, FinancierNotice $notice)
+    {
+        $this->authorize('update', Financier::class);
+        abort_unless($notice->financier_id === $financier->id, 404);
+
+        Storage::disk(UploadedDocument::DISK)->delete($notice->path);
+        $notice->delete();
+        $this->log($request, 'update', 'تم حذف إشعار صرف من الممول [ '.$financier->name.' ]');
+
+        return redirect()->to(route('financiers.edit', $financier->id).'#notices')->with('success', 'تم حذف الإشعار');
     }
 
     public function edit(Financier $financier)
@@ -749,6 +803,7 @@ class FinancierController extends Controller
             'type' => 'نوع الممول',
             'attachment' => 'مرفق التخصيص',
             'receipt' => 'سند القبض',
+            'notice' => 'الإشعار',
             'stage' => 'المرحلة',
             'maneger_name' => 'المدير',
             'amount_ils' => 'المبلغ',

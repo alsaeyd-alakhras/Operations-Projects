@@ -77,7 +77,7 @@ class RecordSearchTest extends TestCase
             $this->assertSame(route(Record::STAGE_ROUTES[$stage], ['focus' => $records[$stage]->id]), $result['url']);
         }
         $this->assertSame(
-            [['stage' => 'new', 'stage_label' => 'جديد', 'count' => 1], ['stage' => 'done', 'stage_label' => 'تم التنفيذ', 'count' => 1], ['stage' => 'rejected', 'stage_label' => 'تم الرفض', 'count' => 1], ['stage' => 'archived', 'stage_label' => 'مغلقة', 'count' => 1]],
+            [['stage' => 'new', 'stage_label' => 'جديد', 'count' => 1], ['stage' => 'done', 'stage_label' => 'تم التنفيذ', 'count' => 1], ['stage' => 'rejected', 'stage_label' => 'تم الرفض', 'count' => 1], ['stage' => 'archived', 'stage_label' => 'الأرشيف', 'count' => 1]],
             $response->json('pages'),
         );
     }
@@ -285,7 +285,7 @@ class RecordSearchTest extends TestCase
         // حالة في الأرشيف وحده: العدد فقط
         $only = $this->makeRecord(['archived' => 1, 'name' => 'قرقور السري', 'patient_ID' => '405550001']);
         $this->search($user, ['q' => 'قرقور'])->assertOk()->assertExactJson(['active' => true, 'here' => 0, 'total' => 0, 'pages' => [], 'results' => [], 'archive_hidden' => 1]);
-        $this->search($user, ['focus' => $only->id])->assertOk()->assertExactJson(['focus' => ['stage' => 'archived', 'stage_label' => 'مغلقة', 'url' => null]]);
+        $this->search($user, ['focus' => $only->id])->assertOk()->assertExactJson(['focus' => ['stage' => 'archived', 'stage_label' => 'الأرشيف', 'url' => null]]);
 
         $this->search($user, ['q' => 'قرقور', 'stage' => 'archived'])->assertForbidden();
 

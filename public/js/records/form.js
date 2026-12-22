@@ -736,7 +736,7 @@ jQuery(function ($) {
             data: { patient_ID: id, ignore: state.mode === 'edit' ? record.id : '' }
         });
     }
-    function archivedNote(count) { return 'يوجد ' + count + ' سجل ضمن الحالات المغلقة لا تملك صلاحية عرضه.'; }
+    function archivedNote(count) { return 'يوجد ' + count + ' سجل ضمن الأرشيف لا تملك صلاحية عرضه.'; }
 
     // تنبيه مبكر تحت رقم الهوية، قبل تعبئة بقية النموذج
     function refreshDuplicateHint(finished) {

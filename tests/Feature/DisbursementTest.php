@@ -140,7 +140,7 @@ class DisbursementTest extends TestCase
         $this->assertContains($a->id, array_column($json['cases'], 'id'));
         $this->assertSame(['999999999'], $json['not_found']);
         $this->assertSame(['900000001'], $json['multiple']);
-        $this->assertEqualsCanonicalizing(['غير منفذة', 'مغلقة'], array_column($json['excluded'], 'reason'));
+        $this->assertEqualsCanonicalizing(['غير منفذة', 'في الأرشيف'], array_column($json['excluded'], 'reason'));
         $this->assertStringNotContainsString('اسم مغلق', json_encode($json, JSON_UNESCAPED_UNICODE));
     }
 

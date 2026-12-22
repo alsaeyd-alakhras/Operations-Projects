@@ -76,7 +76,7 @@ class Record extends Model
         self::STAGE_DONE => 'تم التنفيذ',
         self::STAGE_COMPLETED => 'مكتملة',
         self::STAGE_REJECTED => 'تم الرفض',
-        self::STAGE_ARCHIVED => 'مغلقة',
+        self::STAGE_ARCHIVED => 'الأرشيف',
     ];
 
     public const STAGE_ROUTES = [

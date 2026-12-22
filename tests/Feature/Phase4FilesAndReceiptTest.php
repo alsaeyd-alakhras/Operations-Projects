@@ -169,6 +169,8 @@ class Phase4FilesAndReceiptTest extends TestCase
         Storage::disk(Record::CONSENT_DISK)->assertExists($financier->receipt_path);
 
         $response = $this->actingAs($user)->get(route('financiers.receipt', $financier->id))->assertOk();
+        // صفحة التعديل تعرض من رفع السند ومتى
+        $this->actingAs($user)->get(route('financiers.edit', $financier->id))->assertOk()->assertSee($user->name);
         $this->assertStringContainsString('inline', $response->headers->get('Content-Disposition'));
     }
 
@@ -213,5 +215,99 @@ class Phase4FilesAndReceiptTest extends TestCase
         // سند القبض يحتاج عرض الممولين
         $financier = Financier::create(['financier_number' => '987301', 'name' => 'ممول', 'receipt_path' => 'financier-receipts/x.pdf', 'receipt_name' => 'x.pdf']);
         $this->actingAs($nobody)->get(route('financiers.receipt', $financier->id))->assertForbidden();
+    }
+
+    public function test_every_step_can_be_taken_back_in_the_right_order(): void
+    {
+        Financier::create(['financier_number' => '987401', 'name' => 'مقبوض', 'push_project' => 1]);
+        $user = $this->makeUser(['records.view', 'records.done', 'records.disburse', 'records.financial']);
+        $record = $this->makeRecord(['done' => 0, 'financier_number' => '987401', 'doctor_share' => 120, 'consent_path' => 'consents/x.pdf', 'consent_name' => 'x.pdf']);
+        $done = fn () => $this->ajaxAs($user)->postJson(route('records.markDone', $record->id));
+        $undo = fn () => $this->ajaxAs($user)->deleteJson(route('records.unmarkDone', $record->id));
+
+        // «تمت» بالخطأ تُلغى، وتُعاد دون إعادة رفع الملف
+        $done()->assertOk();
+        $undo()->assertOk();
+        $this->assertFalse($this->freshRecord($record)->isDone());
+        $this->assertTrue($this->freshRecord($record)->hasFile('exit'));
+        $done()->assertOk();
+
+        // بعد الصرف: لا تُلغى «تمت» إلا بعد إلغاء الدفعة، والحالة تصير مكتملة
+        $this->actingAs($user);
+        $batch = app(DisbursementService::class)->pay([$record->id], 1, 120, null, now()->format('Y-m-d'), null, $user);
+        $this->assertSame(Record::STAGE_COMPLETED, $this->freshRecord($record)->stage);
+        $undo()->assertStatus(422);
+        $this->assertTrue($this->freshRecord($record)->isDone());
+
+        // إلغاء الدفعة تعيدها إلى «تم التنفيذ» وتفتح القفل
+        $this->actingAs($user)->delete(route('disbursements.destroy', $batch->id))->assertRedirect();
+        $this->assertSame(Record::STAGE_DONE, $this->freshRecord($record)->stage);
+        $undo()->assertOk();
+        $this->assertFalse($this->freshRecord($record)->isDone());
+    }
+
+    public function test_payout_notices_are_optional_files_on_the_financier(): void
+    {
+        $editor = $this->makeUser(['financiers.view', 'financiers.update']);
+        $viewer = $this->makeUser(['financiers.view']);
+        $nobody = $this->makeUser([]);
+        $financier = Financier::create(['financier_number' => '987501', 'name' => 'ممول إشعارات', 'stage' => 'أولى', 'amount_ils' => 5]);
+
+        // أكثر من إشعار، كل واحد يسجل من رفعه
+        foreach (['إشعار 1.pdf', 'كشف تحويل.pdf'] as $name) {
+            $this->actingAs($editor)->post(route('financiers.notices.store', $financier->id), ['notice' => $this->pdf($name)])->assertSessionHasNoErrors();
+        }
+        $notices = $financier->notices()->orderBy('id')->get();
+        $this->assertCount(2, $notices);
+        $this->assertSame($editor->id, (int) $notices[0]->uploaded_by);
+        $this->assertMatchesRegularExpression('#\Afinancier-notices/[A-Za-z0-9]{40}\.pdf\z#', $notices[0]->path);
+
+        // من يعرض الممولين يفتحه داخل المتصفح ولا يرفع ولا يحذف
+        $response = $this->actingAs($viewer)->get(route('financiers.notices.show', [$financier->id, $notices[0]->id]))->assertOk();
+        $this->assertStringContainsString('inline', $response->headers->get('Content-Disposition'));
+        $this->actingAs($viewer)->post(route('financiers.notices.store', $financier->id), ['notice' => $this->pdf()])->assertForbidden();
+        $this->actingAs($viewer)->delete(route('financiers.notices.destroy', [$financier->id, $notices[0]->id]))->assertForbidden();
+        $this->actingAs($nobody)->get(route('financiers.notices.show', [$financier->id, $notices[0]->id]))->assertForbidden();
+
+        // إشعار ممول آخر لا يُفتح عبر هذا الممول
+        $other = Financier::create(['financier_number' => '987502', 'name' => 'آخر', 'stage' => 'أولى', 'amount_ils' => 5]);
+        $this->actingAs($viewer)->get(route('financiers.notices.show', [$other->id, $notices[0]->id]))->assertNotFound();
+
+        // الحذف يزيل الملف والسجل
+        $this->actingAs($editor)->delete(route('financiers.notices.destroy', [$financier->id, $notices[1]->id]))->assertRedirect();
+        $this->assertSame(1, $financier->notices()->count());
+        Storage::disk(Record::CONSENT_DISK)->assertMissing($notices[1]->path);
+
+        // حذف الممول يحذف إشعاراته
+        $path = $notices[0]->path;
+        $financier->delete();
+        Storage::disk(Record::CONSENT_DISK)->assertMissing($path);
+        $this->assertSame(0, \App\Models\FinancierNotice::where('financier_id', $financier->id)->count());
+    }
+
+    public function test_batch_pages_list_filter_edit_and_update_a_batch(): void
+    {
+        Financier::create(['financier_number' => '987601', 'name' => 'مقبوض', 'push_project' => 1]);
+        $user = $this->makeUser(['records.view', 'records.disburse', 'records.financial']);
+        $record = $this->makeRecord(['done' => 1, 'financier_number' => '987601', 'doctor' => 'سامي', 'doctor_share' => 300]);
+        $this->actingAs($user);
+        $batch = app(DisbursementService::class)->pay([$record->id], 1, 300, null, now()->format('Y-m-d'), 'دفعة أولى', $user);
+
+        $this->get(route('disbursements.index'))->assertOk()->assertSee('عرض')->assertSee('تعديل')->assertSee('طباعة')->assertSee('إلغاء')->assertSee('دفعة أولى');
+        $this->get(route('disbursements.index', ['q' => 'غير موجود تماماً']))->assertOk()->assertDontSee('دفعة أولى')->assertSee('مطابقة للبحث');
+        $this->get(route('disbursements.index', ['from' => now()->addDay()->format('Y-m-d')]))->assertOk()->assertDontSee('دفعة أولى');
+        $this->get(route('disbursements.show', $batch->id))->assertOk()->assertSee('ملخص حسب الطبيب')->assertSee('سامي');
+        $this->get(route('disbursements.edit', $batch->id))->assertOk()->assertSee('حفظ التعديلات');
+
+        $yesterday = now()->subDay()->format('Y-m-d');
+        $this->put(route('disbursements.update', $batch->id), ['paid_on' => $yesterday, 'notes' => ' معدلة '])->assertRedirect(route('disbursements.show', $batch->id));
+        $fresh = $batch->fresh();
+        $this->assertSame([$yesterday, 'معدلة', 1, 300], [$fresh->paid_on->format('Y-m-d'), $fresh->notes, $fresh->cases_count, $fresh->total]);
+        $this->put(route('disbursements.update', $batch->id), ['paid_on' => now()->addDays(3)->format('Y-m-d')])->assertSessionHasErrors('paid_on');
+
+        // بلا صلاحية الصرف: لا تعديل ولا عرض
+        $viewer = $this->makeUser(['records.view']);
+        $this->actingAs($viewer)->get(route('disbursements.edit', $batch->id))->assertForbidden();
+        $this->actingAs($viewer)->put(route('disbursements.update', $batch->id), ['paid_on' => $yesterday])->assertForbidden();
     }
 }

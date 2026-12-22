@@ -105,7 +105,48 @@ class DisbursementController extends Controller
     {
         $this->authorizePayer($request);
 
-        return view('dashboard.disbursements.index', ['batches' => Disbursement::query()->orderByDesc('id')->paginate(50)]);
+        $request->validate(['from' => ['nullable', 'date_format:Y-m-d'], 'to' => ['nullable', 'date_format:Y-m-d'], 'q' => ['nullable', 'string', 'max:100']]);
+        $query = Disbursement::query()
+            ->when($request->filled('from'), fn ($q) => $q->whereDate('paid_on', '>=', $request->input('from')))
+            ->when($request->filled('to'), fn ($q) => $q->whereDate('paid_on', '<=', $request->input('to')))
+            ->when($request->filled('q'), function ($q) use ($request) {
+                $term = trim((string) $request->input('q'));
+                $like = '%'.addcslashes($term, '%_\\').'%';
+                $q->where(fn ($w) => $w->where('notes', 'like', $like)->orWhere('user_name', 'like', $like)->orWhere('id', ctype_digit($term) ? (int) $term : 0));
+            });
+
+        return view('dashboard.disbursements.index', [
+            'batches' => (clone $query)->orderByDesc('paid_on')->orderByDesc('id')->paginate(25)->withQueryString(),
+            'stats' => ['batches' => (clone $query)->count(), 'cases' => (int) (clone $query)->sum('cases_count'), 'total' => (int) (clone $query)->sum('total')],
+        ]);
+    }
+
+    /** تعديل بيانات الدفعة (التاريخ والملاحظة)؛ حالاتها ومبالغها لا تتغير إلا بإلغاء الدفعة وتسجيلها من جديد. */
+    public function edit(Request $request, Disbursement $disbursement)
+    {
+        $this->authorizePayer($request);
+
+        return view('dashboard.disbursements.edit', ['disbursement' => $disbursement]);
+    }
+
+    public function update(Request $request, Disbursement $disbursement)
+    {
+        $this->authorizePayer($request);
+        $data = $request->validate([
+            'paid_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ], [], ['paid_on' => 'تاريخ الصرف', 'notes' => 'الملاحظة']);
+
+        $old = $disbursement->paid_on->format('Y-m-d');
+        $disbursement->update(['paid_on' => $data['paid_on'], 'notes' => blank($data['notes'] ?? null) ? null : trim($data['notes'])]);
+        \App\Models\Logs::create([
+            'type' => 'update',
+            'message' => 'تعديل دفعة صرف رقم '.$disbursement->id.' (التاريخ من '.$old.' إلى '.$data['paid_on'].')',
+            'user_id' => $request->user()->id,
+            'user_name' => $request->user()->name,
+        ]);
+
+        return redirect()->route('disbursements.show', $disbursement->id)->with('success', 'تم تعديل بيانات الدفعة');
     }
 
     public function show(Request $request, Disbursement $disbursement)
@@ -202,8 +243,13 @@ class DisbursementController extends Controller
         $lookup = Doctor::lookup();
         $name = fn (array $row) => Doctor::cleanName(Doctor::canonicalName($row['doctor'] ?? null, $lookup)) ?: 'بدون طبيب';
 
+        $byDoctor = $rows->groupBy(fn (array $row) => Doctor::normalize($name($row)))
+            ->map(fn (Collection $group) => ['doctor' => $name($group->first()), 'count' => $group->count(), 'total' => (int) $group->sum('paid_amount')])
+            ->sortByDesc('total')->values();
+
         return [
             'disbursement' => $disbursement,
+            'summary' => $byDoctor,
             'groups' => $rows->groupBy(fn (array $row) => Doctor::normalize($name($row)))
                 ->mapWithKeys(fn (Collection $group) => [$name($group->first()) => $group]),
         ];

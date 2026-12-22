@@ -6,6 +6,7 @@ use App\Support\UploadedDocument;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
@@ -70,6 +71,8 @@ class Financier extends Model
     /** مسار المرفق لا يخرج للواجهة؛ يُفتح من route يفحص الصلاحية. */
     protected $hidden = ['attachment_path', 'receipt_path'];
 
+    protected $casts = ['receipt_uploaded_at' => 'datetime'];
+
     /**
      * رقم ممول الجمعية مخزّن «سنة + رقم الموازنة» (مفتاح الربط بالسجلات ولا يتغير)،
      * ويُعرض للمستخدم برقم الموازنة وحده مع السنة بجانبه.
@@ -115,6 +118,11 @@ class Financier extends Model
         return self::TYPES[$this->type] ?? self::TYPES[self::TYPE_EXTERNAL];
     }
 
+    public function notices(): HasMany
+    {
+        return $this->hasMany(FinancierNotice::class);
+    }
+
     public function hasReceipt(): bool
     {
         return ! blank($this->receipt_path);
@@ -139,9 +147,13 @@ class Financier extends Model
 
         // حذف الممول يحذف مرفقه
         static::deleted(function (Financier $financier) {
-            if ($financier->attachment_path) {
-                Storage::disk(UploadedDocument::DISK)->delete($financier->attachment_path);
+            foreach (array_filter([$financier->attachment_path, $financier->receipt_path]) as $path) {
+                Storage::disk(UploadedDocument::DISK)->delete($path);
             }
+            foreach ($financier->notices()->get() as $notice) {
+                Storage::disk(UploadedDocument::DISK)->delete($notice->path);
+            }
+            $financier->notices()->delete();
         });
     }
 

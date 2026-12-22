@@ -17,7 +17,7 @@ use Illuminate\Validation\ValidationException;
  */
 class DisbursementService
 {
-    public const REASON_CLOSED = 'مغلقة';
+    public const REASON_CLOSED = 'في الأرشيف';
 
     public const REASON_NOT_DONE = 'غير منفذة';
 

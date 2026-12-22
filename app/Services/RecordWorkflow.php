@@ -17,7 +17,7 @@ use Illuminate\Validation\ValidationException;
  */
 class RecordWorkflow
 {
-    public const REASON_ARCHIVED = 'الحالة مغلقة، استعدها أولاً';
+    public const REASON_ARCHIVED = 'الحالة في الأرشيف، استعدها أولاً';
 
     public const REASON_NEEDS_EXIT_FILE = 'ارفع ملف الخروج أولاً: لا تُحدد «تمت العملية» بدونه';
 

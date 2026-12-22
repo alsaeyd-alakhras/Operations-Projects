@@ -38,7 +38,7 @@ Route::group([
     Route::post('disbursements/counts', [DisbursementController::class, 'counts'])->name('disbursements.counts');
     Route::post('disbursements/preview', [DisbursementController::class, 'preview'])->name('disbursements.preview');
     Route::get('disbursements/{disbursement}/print', [DisbursementController::class, 'print'])->whereNumber('disbursement')->name('disbursements.print');
-    Route::resource('disbursements', DisbursementController::class)->only(['index', 'store', 'show', 'destroy'])->whereNumber('disbursement');
+    Route::resource('disbursements', DisbursementController::class)->only(['index', 'store', 'show', 'edit', 'update', 'destroy'])->whereNumber('disbursement');
 
     // مسارات السجلات الثابتة تسبق مسارات records/{record}
     // الصفحات (صفحة «جديد» records.index ضمن resource أدناه) والتصدير والطباعة
@@ -91,6 +91,9 @@ Route::group([
     Route::get('financiers/check-number', [FinancierController::class, 'checkNumber'])->name('financiers.checkNumber');
     Route::get('financiers/allocations', [FinancierController::class, 'allocations'])->name('financiers.allocations');
     Route::get('financiers/{financier}/attachment', [FinancierController::class, 'attachment'])->name('financiers.attachment');
+    Route::post('financiers/{financier}/notices', [FinancierController::class, 'storeNotice'])->name('financiers.notices.store');
+    Route::get('financiers/{financier}/notices/{notice}', [FinancierController::class, 'showNotice'])->name('financiers.notices.show');
+    Route::delete('financiers/{financier}/notices/{notice}', [FinancierController::class, 'destroyNotice'])->name('financiers.notices.destroy');
     Route::get('financiers/{financier}/receipt', [FinancierController::class, 'receipt'])->name('financiers.receipt');
     Route::post('financiers/print', [FinancierController::class, 'print'])->name('financiers.print');
     Route::post('financiers/archive', [FinancierController::class, 'archive'])->name('financiers.archive');

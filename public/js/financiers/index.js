@@ -75,6 +75,7 @@ jQuery(function ($) {
         { data: 'edit', name: 'actions', orderable: false, searchable: false, className: 'rec-actions', render: function (id, type, row) {
             if (type !== 'display') return '';
             var html = '';
+            if (can.update && Number(row.notices_count) > 0) html += '<a class="btn btn-sm p-1 btn-icon text-info" href="' + urls.edit.replace(':id', row.edit) + '#notices" title="إشعارات الصرف (' + row.notices_count + ')" aria-label="إشعارات الصرف"><i class="fe fe-layers"></i></a>';
             if (row.receipt_url) html += '<a class="btn btn-sm p-1 btn-icon text-success" href="' + row.receipt_url + '" target="_blank" rel="noopener" title="سند القبض" aria-label="سند القبض"><i class="fe fe-file-text"></i></a>';
             if (row.attachment_url) html += '<a class="btn btn-sm p-1 btn-icon text-primary" href="' + row.attachment_url + '" target="_blank" rel="noopener" title="مرفق التخصيص" aria-label="مرفق التخصيص"><i class="fe fe-paperclip"></i></a>';
             if (can.disburse && Number(row.done_cases) > 0) {

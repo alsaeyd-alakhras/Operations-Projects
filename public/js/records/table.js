@@ -61,7 +61,7 @@ jQuery(function ($) {
     var management = RecordsTable.managementColumn({
         canManage: can.management, url: urls.management, csrf: config.csrf, showServerError: true, partial: true,
         blockReason: function (row) { return row.flags && !row.flags.can_decide ? row.flags.decision_block : null; },
-        // في صفحات «تم التنفيذ» و«مكتملة» و«مغلقة» السبب نفسه لكل الصفوف فيكفي التلميح
+        // في صفحات «تم التنفيذ» و«مكتملة» و«الأرشيف» السبب نفسه لكل الصفوف فيكفي التلميح
         blockCaption: function (row) { return ['done', 'completed', 'archived'].indexOf(row.flags.stage) === -1; },
         confirmRejection: function (row) { return page.confirmRejection(row); },
         onSaved: function (response) {

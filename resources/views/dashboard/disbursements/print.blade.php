@@ -21,6 +21,18 @@
             المجموع: {{ number_format($disbursement->total) }}
             @if ($disbursement->notes)<br>ملاحظة: {{ $disbursement->notes }}@endif
         </p>
+        <table class="sheet">
+            <thead>
+                <tr><th colspan="3">ملخص حسب الطبيب</th></tr>
+                <tr><th>الطبيب</th><th>عدد الحالات</th><th>المبلغ</th></tr>
+            </thead>
+            <tbody>
+                @foreach ($summary as $line)
+                    <tr><td>{{ $line['doctor'] }}</td><td>{{ number_format($line['count']) }}</td><td>{{ number_format($line['total']) }}</td></tr>
+                @endforeach
+                <tr><th>المجموع</th><th>{{ number_format($summary->sum('count')) }}</th><th>{{ number_format($summary->sum('total')) }}</th></tr>
+            </tbody>
+        </table>
         @foreach ($groups as $doctor => $rows)
             <table class="sheet">
                 <thead>

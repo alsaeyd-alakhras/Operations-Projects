@@ -35,7 +35,7 @@ class RecordClosureTest extends TestCase
         $this->close($user, $record, ['reason' => 'other', 'notes' => '  '])->assertStatus(422)->assertJsonValidationErrors(['closure_notes' => RecordWorkflow::REASON_CLOSURE_NEEDS_NOTES]);
         $this->assertRecordHas($record, ['archived' => 0, 'closure_reason' => null]);
 
-        $this->close($user, $record, ['reason' => 'other', 'notes' => ' انتقل '])->assertOk()->assertJson(['stage' => 'archived', 'stage_label' => 'مغلقة', 'moved' => true]);
+        $this->close($user, $record, ['reason' => 'other', 'notes' => ' انتقل '])->assertOk()->assertJson(['stage' => 'archived', 'stage_label' => 'الأرشيف', 'moved' => true]);
         $this->assertRecordHas($record, ['archived' => 1, 'closure_reason' => 'other', 'closure_notes' => 'انتقل', 'closed_by' => $user->id]);
         $this->assertNotNull($this->freshRecord($record)->closed_at);
         $this->assertStringContainsString('تم إغلاق حالة مريض', Logs::latest('id')->value('message'));
