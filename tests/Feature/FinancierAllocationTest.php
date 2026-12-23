@@ -103,19 +103,39 @@ class FinancierAllocationTest extends TestCase
         $this->assertSame(1002, Financier::suggestedNumber());
     }
 
-    public function test_linking_an_existing_external_financier_keeps_its_number_and_records(): void
+    public function test_linking_an_existing_external_financier_takes_the_association_number_in_all_its_records(): void
     {
         $this->fakeApi([$this->item(988, 'اسم التخصيص', 900)]);
         $financier = Financier::create(['financier_number' => '9', 'name' => 'قديم', 'stage' => 'أولى', 'amount_ils' => 10, 'number_cases' => 1]);
-        $this->makeRecord(['financier_number' => '9']);
-        $before = DB::table('records')->get()->toJson();
+        $one = $this->makeRecord(['financier_number' => '9']);
+        $paid = $this->makeRecord(['financier_number' => '9', 'done' => 1, 'disbursement_id' => 5, 'paid_amount' => 50]);
+        $other = $this->makeRecord(['financier_number' => '10']);
 
         $this->actingAs($this->admin)->put(route('financiers.update', $financier->id), $this->form([
-            'type' => 'association', 'allocation' => '2026-988', 'financier_number' => '20260988', 'name' => 'اسم التخصيص', 'amount_ils' => 900,
+            'type' => 'association', 'allocation' => '2026-988', 'financier_number' => '9', 'name' => 'اسم التخصيص', 'amount_ils' => 900,
         ]))->assertSessionHasNoErrors();
 
-        $this->assertDatabaseHas('financiers', ['id' => $financier->id, 'financier_number' => '9', 'type' => 'association', 'name' => 'اسم التخصيص', 'amount_ils' => 900, 'allocation_number' => 988]);
-        $this->assertSame($before, DB::table('records')->get()->toJson());
+        $this->assertDatabaseHas('financiers', ['id' => $financier->id, 'financier_number' => '20260988', 'type' => 'association', 'name' => 'اسم التخصيص', 'allocation_number' => 988]);
+        $this->assertSame(['20260988', '20260988', '10'], [
+            DB::table('records')->where('id', $one->id)->value('financier_number'),
+            DB::table('records')->where('id', $paid->id)->value('financier_number'),
+            DB::table('records')->where('id', $other->id)->value('financier_number'),
+        ]);
+    }
+
+    public function test_linking_is_refused_when_the_association_number_is_already_used(): void
+    {
+        $this->fakeApi([$this->item(988, 'اسم التخصيص', 900)]);
+        $financier = Financier::create(['financier_number' => '9', 'name' => 'قديم', 'stage' => 'أولى', 'amount_ils' => 10]);
+        $record = $this->makeRecord(['financier_number' => '9']);
+        $this->makeRecord(['financier_number' => '20260988']);
+
+        $this->actingAs($this->admin)->put(route('financiers.update', $financier->id), $this->form([
+            'type' => 'association', 'allocation' => '2026-988', 'financier_number' => '9', 'name' => 'اسم التخصيص', 'amount_ils' => 900,
+        ]))->assertSessionHasErrors('allocation');
+
+        $this->assertDatabaseHas('financiers', ['id' => $financier->id, 'financier_number' => '9', 'type' => 'external']);
+        $this->assertSame('9', DB::table('records')->where('id', $record->id)->value('financier_number'));
     }
 
     public function test_a_linked_financier_keeps_its_number_while_name_and_amount_are_editable(): void
