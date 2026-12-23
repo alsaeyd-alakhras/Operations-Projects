@@ -26,6 +26,7 @@
 @include('dashboard.records.partials.payment-th')
 <th>@include('dashboard.records._th-filter', ['col' => 'financier', 'label' => 'اسم الممول', 'type' => 'list'])</th>
 <th>@include('dashboard.records._th-filter', ['col' => 'financier_number', 'label' => 'رقم الممول', 'type' => 'list'])</th>
+<th>@include('dashboard.records._th-filter', ['col' => 'allocation', 'label' => 'رقم التخصيص', 'type' => 'list'])</th>
 <th>@include('dashboard.records._th-filter', ['col' => 'age', 'label' => 'العمر', 'type' => 'range'])</th>
 <th>@include('dashboard.records._th-filter', ['col' => 'patient_ID', 'label' => 'رقم الهوية', 'type' => 'list'])</th>
 <th>@include('dashboard.records._th-filter', ['col' => 'phone_number1', 'label' => 'جوال 1', 'type' => 'list'])</th>
@@ -72,6 +73,7 @@
 {!! str_repeat('<td></td>', count($closureColumns)) !!}
 @endif
 {!! str_repeat('<td></td>', count($paymentColumns)) !!}
+<td></td>
 <td></td>
 <td></td>
 <td></td>

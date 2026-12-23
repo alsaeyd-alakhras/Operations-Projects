@@ -18,13 +18,7 @@ jQuery(function ($) {
         var number = $.trim($input.val());
         if (request) request.abort();
         confirmText = '';
-        // رقم ممول الجمعية الجديد يأتي من التخصيص فلا يُفحص هنا
-        if ($('input[name="type"]:checked').val() === 'association' && !$('#fin-allocation').data('exists')) {
-            show('');
-            $suggest.prop('hidden', true);
-            return;
-        }
-        request = $.getJSON(url, { number: number, except: except }).done(function (json) {
+        request = $.getJSON(url, { number: number, except: except, type: $('input[name="type"]:checked').val() || 'external' }).done(function (json) {
             var unchanged = original !== '' && number === original;
             if (!unchanged && number && json.exists) {
                 show('هذا الرقم مستخدم لممول آخر.', true);
@@ -69,6 +63,16 @@ function initAllocation() {
     var exists = !!$section.data('exists'), linked = !!$section.data('linked'), wanted = String($section.attr('data-old') || '');
     var ready = false, original = null;
 
+    // ممول جديد: يبدّل الرقم المقترح بحسب النوع ما دام المستخدم لم يكتب رقماً آخر
+    function suggestForType(type) {
+        if (exists || $number.prop('readonly')) return;
+        var ext = String($numberGroup.data('suggest-external')), assoc = String($numberGroup.data('suggest-association'));
+        var current = $.trim($number.val());
+        if (current === '' || current === ext || current === assoc) {
+            $number.val(type === 'association' ? assoc : ext).trigger('change');
+        }
+    }
+
     function message(text, danger) { $state.text(text || '').toggleClass('fin-note--danger', !!danger); }
 
     function money(item) { return Number(item.amount_ils).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ش'; }
@@ -93,7 +97,6 @@ function initAllocation() {
     }
 
     function showNumber(item) {
-        if (exists) return;
         $('#fin-alloc-number-value').val(item ? item.budget_number : '');
         $('#fin-alloc-number-year').text(item ? 'سنة التخصيص ' + item.year : '');
     }
@@ -102,7 +105,7 @@ function initAllocation() {
         $name.val(item.organization_name);
         $amount.val(item.amount_ils);
         showNumber(item);
-        message((exists ? 'تعبّى الاسم والمبلغ من التخصيص' : 'تعبّى الاسم ورقم الموازنة والمبلغ من التخصيص') +
+        message('تعبّى الاسم والمبلغ ورقم التخصيص من التخصيص المختار' +
             '، ويمكنك تعديل الاسم والمبلغ.' + (item.rate_estimated ? ' تنبيه: لبعض البنود سعر صرف غير مسجل فحُسب على 3.6.' : ''));
     }
 
@@ -164,12 +167,9 @@ function initAllocation() {
     function toggle(show) {
         $box.prop('hidden', !show);
         $select.prop('disabled', !show);
-        // ممول جديد من الجمعية: رقمه من التخصيص، فيظهر رقم الموازنة بدل حقل الرقم
-        if (!exists) {
-            $budgetGroup.prop('hidden', !show);
-            $numberGroup.prop('hidden', show);
-            $number.prop('disabled', show);
-        }
+        // رقم الممول عادي وله ترقيمه المقترح حسب النوع، ورقم التخصيص حقل آخر يأتي من التخصيص المختار
+        $budgetGroup.prop('hidden', !show && !linked);
+        suggestForType(show ? 'association' : 'external');
         if (show) {
             original = original || { name: $name.val(), amount: $amount.val() };
             build();

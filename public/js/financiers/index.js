@@ -55,6 +55,10 @@ jQuery(function ($) {
     var columns = [
         { data: 'DT_RowIndex', name: 'DT_RowIndex', orderable: false, className: 'text-center' },
         plain('financier_number', { className: 'text-center fin-number', render: financierNumber }),
+        plain('allocation_number', { className: 'text-center fin-number', render: function (data, type, row) {
+            if (type !== 'display' || !data) return data || '';
+            return '<bdi title="رقم التخصيص وسنته">' + data + ' · ' + row.allocation_year + '</bdi>';
+        } }),
         plain('name', { className: 'sticky', render: function (data, type, row) {
             if (type !== 'display') return data;
             return '<span class="fin-name">' + (data || '') + '</span>' +

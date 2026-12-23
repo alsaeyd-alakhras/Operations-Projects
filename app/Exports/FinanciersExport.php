@@ -43,7 +43,8 @@ class FinanciersExport extends TextSafeValueBinder implements FromArray, WithCol
         $columns = [
             ['#', 6, fn (Financier $financier, int $index) => $index + 1, null],
             ['رقم الممول', 13, fn (Financier $financier) => Financier::numberParts($financier->financier_number)['number'], null],
-            ['سنة التخصيص', 14, fn (Financier $financier) => Financier::numberParts($financier->financier_number)['year'], null],
+            ['رقم التخصيص', 14, fn (Financier $financier) => $financier->allocation_number, null],
+            ['سنة التخصيص', 14, fn (Financier $financier) => $financier->allocation_year ?: Financier::numberParts($financier->financier_number)['year'], null],
             ['الاسم', 32, fn (Financier $financier) => $financier->name, 'المجموع'],
             ['المرحلة', 18, fn (Financier $financier) => $financier->stage, null],
             ['المدير', 22, fn (Financier $financier) => $financier->maneger_name, null],

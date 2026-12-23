@@ -86,6 +86,7 @@
                     <tr>
                         <th class="text-white text-center" data-label="الترقيم">#</th>
                         <th>@include('dashboard.records._th-filter', ['col' => 'financier_number', 'label' => 'رقم الممول', 'type' => 'list'])</th>
+                        <th>@include('dashboard.records._th-filter', ['col' => 'allocation_number', 'label' => 'رقم التخصيص', 'type' => 'list'])</th>
                         <th class="sticky">@include('dashboard.records._th-filter', ['col' => 'name', 'label' => 'اسم الممول', 'type' => 'list'])</th>
                         <th>@include('dashboard.records._th-filter', ['col' => 'type', 'label' => 'النوع', 'type' => 'enum', 'options' => \App\Models\Financier::TYPES, 'emptyOption' => false])</th>
                         <th>@include('dashboard.records._th-filter', ['col' => 'stage', 'label' => 'المرحلة', 'type' => 'list'])</th>
@@ -107,6 +108,7 @@
                     <tfoot>
                     <tr>
                         <td class="text-white opacity-8 text-center" id="count_records" title="عدد الممولين"></td>
+                        <td></td>
                         <td></td>
                         <td class="sticky text-right">المجموع</td>
                         <td></td>

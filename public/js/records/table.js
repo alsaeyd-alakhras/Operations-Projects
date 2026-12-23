@@ -80,6 +80,7 @@ jQuery(function ($) {
         financierCell('financier_number', function (data) {
             return data ? '<bdi>' + RecordsTable.escape(page.financierNumber(RecordsTable.decode(data))) + '</bdi>' : '';
         }),
+        plain('allocation', { className: 'text-center', render: function (data, type) { return type === 'display' && data ? '<bdi>' + RecordsTable.escape(RecordsTable.decode(data)) + '</bdi>' : (data || ''); } }),
         plain('age'),
         plain('patient_ID'),
         plain('phone_number1'),

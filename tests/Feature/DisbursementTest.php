@@ -104,7 +104,7 @@ class DisbursementTest extends TestCase
         $this->actingAs($this->payer);
 
         $filtered = ['year' => 'recent', 'filters' => json_encode(['financier_number' => ['values' => ['5']]]), 'stage' => 'done'];
-        foreach ([[['year' => 'recent'], 3], [$filtered, 2]] as [$params, $count]) {
+        foreach ([[['year' => 'recent'], 2], [$filtered, 2]] as [$params, $count]) {
             $table = $this->getJson(route('records.done', $params + ['draw' => 1, 'start' => 0, 'length' => 100]), ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()->json();
             $preview = $this->postJson(route('disbursements.preview'), $params + ['mode' => 'filter'])->assertOk()->json();
             $this->assertSame([$count, $count], [$table['recordsFiltered'], $preview['matched']]);

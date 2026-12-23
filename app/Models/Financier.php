@@ -33,6 +33,9 @@ class Financier extends Model
     /** أرقام ممولي الجمعية (سنة + رقم الموازنة) ثمانية أرقام؛ تسلسل الخارجي يبقى تحت هذا الحد. */
     public const ASSOCIATION_FLOOR = 10000000;
 
+    /** أول رقم ممول يُقترح تلقائياً لممول الجمعية (ترقيم مستقل عن الخارجي، ورقم التخصيص حقل آخر). */
+    public const ASSOCIATION_FIRST = 100001;
+
     public const ATTACHMENT_DIRECTORY = 'financier-files';
 
     /** سند القبض: يُرفع إلزامياً عند تحديد «دفع المشروع» (قبض المال). */
@@ -163,15 +166,38 @@ class Financier extends Model
         return $year.str_pad((string) $budgetNumber, 4, '0', STR_PAD_LEFT);
     }
 
-    /** الرقم المقترح للممول الخارجي: أكبر رقم تحت حد الجمعية في الممولين والسجلات + 1، ولا يقل عن 1001. */
+    /** الرقم المقترح للممول الخارجي: أكبر رقم تحت مجال الجمعية في الممولين والسجلات + 1، ولا يقل عن 1001. */
     public static function suggestedNumber(): int
+    {
+        return self::nextNumber(0, self::ASSOCIATION_FIRST, self::EXTERNAL_FIRST);
+    }
+
+    /** الرقم المقترح لممول الجمعية: ترقيم مستقل يبدأ من 100001 ولا يختلط بالخارجي. */
+    public static function suggestedAssociationNumber(): int
+    {
+        return self::nextNumber(self::ASSOCIATION_FIRST, self::ASSOCIATION_FLOOR, self::ASSOCIATION_FIRST);
+    }
+
+    public static function suggestedFor(string $type): int
+    {
+        return $type === self::TYPE_ASSOCIATION ? self::suggestedAssociationNumber() : self::suggestedNumber();
+    }
+
+    private static function nextNumber(int $from, int $below, int $first): int
     {
         $max = fn (string $table) => (int) DB::table($table)
             ->whereRaw("financier_number REGEXP '^[0-9]+$'")
-            ->whereRaw('CAST(financier_number AS UNSIGNED) < ?', [self::ASSOCIATION_FLOOR])
+            ->whereRaw('CAST(financier_number AS UNSIGNED) >= ?', [$from])
+            ->whereRaw('CAST(financier_number AS UNSIGNED) < ?', [$below])
             ->max(DB::raw('CAST(financier_number AS UNSIGNED)'));
 
-        return max($max('financiers') + 1, $max('records') + 1, self::EXTERNAL_FIRST);
+        return max($max('financiers') + 1, $max('records') + 1, $first);
+    }
+
+    /** رقم التخصيص كما يُعرض: «1268 · 2026» لممول الجمعية، وفارغ للخارجي. */
+    public function allocationLabel(): ?string
+    {
+        return $this->allocation_number ? $this->allocation_number.' · '.$this->allocation_year : null;
     }
 
     /** عدد السجلات المرتبطة برقم ممول، في كل الفروع والصفحات. */

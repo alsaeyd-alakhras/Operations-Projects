@@ -49,6 +49,7 @@ class RecordsExport extends TextSafeValueBinder implements FromArray, WithHeadin
             'name'             => ['الاسم', 28, 'text'],
             'financier'        => ['الممول', 22, 'text'],
             'financier_number' => ['رقم الممول', 14, 'center'],
+            'allocation'       => ['رقم التخصيص', 14, 'center'],
             'age'              => ['العمر', 8, 'center'],
             'patient_ID'       => ['رقم الهوية', 15, 'center'],
             'phone_number1'    => ['جوال 1', 15, 'center'],

@@ -92,6 +92,7 @@ class RecordController extends Controller
             return $this->restrictDataTable(DataTables::of($this->filteredRecordsQuery($request, $stage))
                     ->addIndexColumn()  // إضافة عمود الترقيم التلقائي
                     ->addColumn('financier', fn ($record) => $record->financier_name)
+                    ->addColumn('allocation', fn ($record) => $record->allocation_number ? $record->allocation_number.' · '.$record->allocation_year : null)
                     ->addColumn('displacement_status_label', fn ($record) => $record->displacement_status_label)
                     ->addColumn('income_status_label', fn ($record) => $record->income_status_label)
                     ->addColumn('family_burden_label', fn ($record) => $record->family_burden_label)
@@ -256,6 +257,7 @@ class RecordController extends Controller
     {
         return match ($column) {
             'financier' => 'financiers.name',
+            'allocation' => 'financiers.allocation_number',
             'branch_name' => 'branches.name',
             'archive_state' => 'records.archived',
             default => 'records.'.$column,
@@ -352,7 +354,7 @@ class RecordController extends Controller
     private function filteredRecordsQuery(Request $request, string $stage): Builder
     {
         $query = $this->pageQuery($stage)
-            ->select('records.*', 'financiers.name as financier_name', 'branches.name as branch_name_sql')
+            ->select('records.*', 'financiers.name as financier_name', 'financiers.allocation_number as allocation_number', 'financiers.allocation_year as allocation_year', 'branches.name as branch_name_sql')
             // استعلامات فرعية لا ربط: لا تلتبس أسماء الأعمدة، ولا استعلام لكل صف
             ->selectRaw('(SELECT users.name FROM users WHERE users.id = records.closed_by) as closed_by_name')
             ->selectRaw('(SELECT disbursements.paid_on FROM disbursements WHERE disbursements.id = records.disbursement_id) as paid_on_sql');
@@ -508,7 +510,7 @@ class RecordController extends Controller
 
     private function filterableColumns(): array
     {
-        $columns = ['name' => 'list', 'financier_number' => 'list', 'address' => 'list', 'displacement_address' => 'list', 'patient_ID' => 'list', 'operation' => 'list', 'doctor' => 'list', 'anesthesia' => 'list', 'user_name' => 'list', 'financier' => 'list', 'phone_number1' => 'list', 'phone_number2' => 'list', 'amount' => 'list', 'doctor_share' => 'list', 'anesthesiologists_share' => 'list', 'bed' => 'list', 'private' => 'list', 'notes' => 'list', 'notes_2' => 'list', 'branch_name' => 'list', 'branch_notes' => 'list', 'management_status' => 'management_status', 'management_notes' => 'list', 'nomination_source' => 'nomination_source', 'displacement_status' => 'displacement_status', 'income_status' => 'income_status', 'family_burden' => 'family_burden', 'done' => 'boolean', 'distributed' => 'boolean', 'eligible' => 'boolean', 'page_stage' => 'stage', 'archive_state' => 'boolean', 'closure_reason' => 'closure_reason', 'funded' => 'boolean', 'paid' => 'boolean'];
+        $columns = ['name' => 'list', 'financier_number' => 'list', 'address' => 'list', 'displacement_address' => 'list', 'patient_ID' => 'list', 'operation' => 'list', 'doctor' => 'list', 'anesthesia' => 'list', 'user_name' => 'list', 'financier' => 'list', 'allocation' => 'list', 'phone_number1' => 'list', 'phone_number2' => 'list', 'amount' => 'list', 'doctor_share' => 'list', 'anesthesiologists_share' => 'list', 'bed' => 'list', 'private' => 'list', 'notes' => 'list', 'notes_2' => 'list', 'branch_name' => 'list', 'branch_notes' => 'list', 'management_status' => 'management_status', 'management_notes' => 'list', 'nomination_source' => 'nomination_source', 'displacement_status' => 'displacement_status', 'income_status' => 'income_status', 'family_burden' => 'family_burden', 'done' => 'boolean', 'distributed' => 'boolean', 'eligible' => 'boolean', 'page_stage' => 'stage', 'archive_state' => 'boolean', 'closure_reason' => 'closure_reason', 'funded' => 'boolean', 'paid' => 'boolean'];
         if (! Record::showsPrivate()) {
             unset($columns['private']);
         }
@@ -605,7 +607,7 @@ class RecordController extends Controller
         $user = auth()->user();
 
         return $records->values()->map(function (Record $record, int $index) use ($user) {
-            return array_merge($record->toArray(), ['DT_RowIndex' => $index + 1, 'financier' => $record->financier_name, 'branch_name' => $record->branch_name_sql, 'displacement_status_label' => $record->displacement_status_label, 'income_status_label' => $record->income_status_label, 'family_burden_label' => $record->family_burden_label, 'distributed_label' => $record->distributed_label, 'eligible_label' => $record->eligible_label, 'management_status_label' => $record->management_status_label, 'nomination_source_label' => $record->nomination_source_label, 'closure_reason_label' => $record->closure_reason_label, 'closed_at_label' => $record->closed_at?->format('Y-m-d'), 'funded_label' => $this->fundedLabel($record), 'paid_label' => $this->paidLabel($record), 'consent' => $record->consentRowData($user)['consent']]);
+            return array_merge($record->toArray(), ['DT_RowIndex' => $index + 1, 'financier' => $record->financier_name, 'allocation' => $record->allocation_number ? $record->allocation_number.' · '.$record->allocation_year : null, 'branch_name' => $record->branch_name_sql, 'displacement_status_label' => $record->displacement_status_label, 'income_status_label' => $record->income_status_label, 'family_burden_label' => $record->family_burden_label, 'distributed_label' => $record->distributed_label, 'eligible_label' => $record->eligible_label, 'management_status_label' => $record->management_status_label, 'nomination_source_label' => $record->nomination_source_label, 'closure_reason_label' => $record->closure_reason_label, 'closed_at_label' => $record->closed_at?->format('Y-m-d'), 'funded_label' => $this->fundedLabel($record), 'paid_label' => $this->paidLabel($record), 'consent' => $record->consentRowData($user)['consent']]);
         });
     }
 }

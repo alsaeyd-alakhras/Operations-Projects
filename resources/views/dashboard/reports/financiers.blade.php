@@ -88,7 +88,7 @@
         <table class="blueTable">
             <thead>
                 <tr>
-                    <td colspan="{{ $showsCosts ? 16 : 14 }}" style="border:0;">
+                    <td colspan="{{ $showsCosts ? 17 : 15 }}" style="border:0;">
                         <p>
                             <span>مستشفى يافا الطبي</span> /
                             <span>مشروع إجراء عمليات جراحية وتدخلات طبية</span>
@@ -96,7 +96,7 @@
                     </td>
                 </tr>
                 <tr>
-                    <td colspan="{{ $showsCosts ? 16 : 14 }}" align="center" style="color: #000;border:0; margin-bottom: 20px;">
+                    <td colspan="{{ $showsCosts ? 17 : 15 }}" align="center" style="color: #000;border:0; margin-bottom: 20px;">
                         <h1>تقرير الممولين{{ $archived ? ' (الأرشيف)' : '' }}</h1>
                         @if ($filtered)
                             <span>حسب البحث والفلاتر الحالية</span>
@@ -106,6 +106,7 @@
                 <tr style="background: #dddddd;">
                     <th>#</th>
                     <th>رقم الممول</th>
+                    <th>رقم التخصيص</th>
                     <th>الاسم</th>
                     <th>النوع</th>
                     <th>المرحلة</th>
@@ -128,7 +129,8 @@
                     <tr >
                         <td>{{$loop->iteration}}</td>
                         @php $number = \App\Models\Financier::numberParts($financier->financier_number); @endphp
-                        <td>{{ $number['number'] }}@if ($number['year']) <br><small>سنة {{ $number['year'] }}</small>@endif</td>
+                        <td>{{ $number['number'] }}</td>
+                        <td>{{ $financier->allocationLabel() }}</td>
                         <td style="white-space: normal;">{{$financier->name}}</td>
                         <td>{{ $financier->type_label }}</td>
                         <td>{{$financier->stage}}</td>
@@ -151,7 +153,7 @@
                     </tr>
                 @endforeach
                 <tr style="background: #dddddd; font-weight: bold;">
-                    <td colspan="6">المجموع (عدد الممولين: {{ $financiers->count() }})</td>
+                    <td colspan="7">المجموع (عدد الممولين: {{ $financiers->count() }})</td>
                     <td>{{ number_format($totals['amount_ils'], 2) }}</td>
                     @if ($showsCosts)
                         <td>{{ number_format($totals['cost_total'], 2) }}</td>

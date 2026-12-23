@@ -46,6 +46,7 @@ class FinancierController extends Controller
     private const FILTER_COLUMNS = [
         // تعبيره الفعلي هو الرقم كما يُعرض (filterColumns)
         'financier_number' => ['financiers.financier_number', 'text'],
+        'allocation_number' => ['financiers.allocation_number', 'text'],
         'name' => ['financiers.name', 'text'],
         'type' => ['financiers.type', 'enum'],
         'stage' => ['financiers.stage', 'text'],
@@ -82,6 +83,7 @@ class FinancierController extends Controller
             return $table
                 ->addIndexColumn()
                 ->addColumn('number_short', fn (Financier $financier) => Financier::numberParts($financier->financier_number)['number'])
+                ->addColumn('allocation_label', fn (Financier $financier) => $financier->allocationLabel())
                 ->addColumn('number_year', fn (Financier $financier) => Financier::numberParts($financier->financier_number)['year'])
                 ->editColumn('registered_cases', fn (Financier $financier) => (int) $financier->registered_cases)
                 ->editColumn('done_cases', fn (Financier $financier) => (int) $financier->done_cases)
@@ -201,7 +203,7 @@ class FinancierController extends Controller
             ->exists();
 
         return response()->json([
-            'suggested' => Financier::suggestedNumber(),
+            'suggested' => Financier::suggestedFor($request->input('type') === Financier::TYPE_ASSOCIATION ? Financier::TYPE_ASSOCIATION : Financier::TYPE_EXTERNAL),
             'number' => $number,
             'exists' => $exists,
             'records_count' => Financier::recordsCountFor($number),
@@ -228,14 +230,10 @@ class FinancierController extends Controller
         $receipt = $this->checkedReceipt($request, new Financier);
 
         if ($type === Financier::TYPE_ASSOCIATION) {
-            // الرقم من برنامج التخصيصات لا من الطلب؛ الاسم والمبلغ يعبّآن منه ويعدّلهما المستخدم
-            $data = $request->validate($this->rules(), [], $this->attributeNames());
+            // رقم الممول عادي (مقترح تلقائياً بترقيم الجمعية ويمكن تغييره)؛ رقم التخصيص من البرنامج ولا يتغير
+            $data = $request->validate(['financier_number' => $this->externalNumberRules()] + $this->rules(), $this->messages(), $this->attributeNames());
             $linked = $this->allocationData($request, $allocations, null);
-            $number = Financier::associationNumber($linked['allocation_year'], $linked['allocation_number']);
-            if (Financier::numberExists($number)) {
-                throw ValidationException::withMessages(['allocation' => 'رقم الممول '.Financier::displayNumber($number).' مستخدم لممول آخر.']);
-            }
-            $data = ['financier_number' => $number] + $linked + $data;
+            $data = $linked + $data;
         } else {
             $data = $request->validate(
                 ['financier_number' => $this->externalNumberRules()] + $this->rules(),
@@ -281,7 +279,6 @@ class FinancierController extends Controller
 
         return response()->json([
             'allocations' => $result['items']->map(fn (array $item) => $item + [
-                'financier_number' => Financier::associationNumber($item['year'], $item['budget_number']),
                 'linked_to' => $linked[$item['key']] ?? null,
             ]),
             'truncated' => $result['truncated'],
@@ -401,54 +398,30 @@ class FinancierController extends Controller
     public function update(Request $request, Financier $financier, AllocationClient $allocations)
     {
         $this->authorize('update', Financier::class);
-        // ممول الجمعية يبقى كذلك؛ والخارجي عند ربطه بتخصيص يأخذ رقم الجمعية ويتغير رقمه في كل سجلاته
-        $renumber = null;
+        // ممول الجمعية يبقى كذلك؛ والخارجي يمكن ربطه بتخصيص فيحتفظ برقمه وسجلاته
         $type = $financier->isAssociation() ? Financier::TYPE_ASSOCIATION : $this->requestedType($request);
         $upload = $this->checkedAttachment($request);
         $receipt = $this->checkedReceipt($request, $financier);
 
-        if ($type === Financier::TYPE_ASSOCIATION) {
-            $data = $request->validate($this->rules(), [], $this->attributeNames());
-            // بدون اختيار جديد يبقى الربط كما هو، والاسم والمبلغ كما في النموذج
-            if (! $financier->isAssociation() || $request->filled('allocation')) {
-                $linked = $this->allocationData($request, $allocations, $financier);
-                $data = $linked + $data;
-                if (! $financier->isAssociation()) {
-                    $newNumber = Financier::associationNumber($linked['allocation_year'], $linked['allocation_number']);
-                    $taken = Financier::numberExists($newNumber)
-                        || Record::where('financier_number', $newNumber)->exists();
-                    if ($taken) {
-                        throw ValidationException::withMessages(['allocation' => 'رقم الجمعية '.Financier::displayNumber($newNumber).' مستخدم لممول أو لسجلات أخرى، فلا يمكن نقل هذا الممول إليه.']);
-                    }
-                    $renumber = [(string) $financier->financier_number, $newNumber];
-                    $data = ['financier_number' => $newNumber] + $data;
-                }
-            }
-        } else {
-            // قواعد الرقم تطبق عند تغييره فقط
-            $numberRules = ['required'];
-            if ((string) $request->input('financier_number') !== (string) $financier->financier_number) {
-                $linked = Financier::recordsCountFor($financier->financier_number);
-                $numberRules = $linked > 0
-                    ? ['required', fn ($attribute, $value, $fail) => $fail('لا يمكن تغيير رقم ممول مرتبط بسجلات (عددها '.$linked.').')]
-                    : $this->externalNumberRules($financier);
-            }
-            $data = $request->validate(['financier_number' => $numberRules] + $this->rules(), $this->messages(), $this->attributeNames());
+        // قواعد الرقم تطبق عند تغييره فقط، ولا يتغير رقم ممول مرتبط بسجلات
+        $numberRules = ['required'];
+        if ((string) $request->input('financier_number') !== (string) $financier->financier_number) {
+            $linkedCount = Financier::recordsCountFor($financier->financier_number);
+            $numberRules = $linkedCount > 0
+                ? ['required', fn ($attribute, $value, $fail) => $fail('لا يمكن تغيير رقم ممول مرتبط بسجلات (عددها '.$linkedCount.').')]
+                : $this->externalNumberRules($financier);
+        }
+        $data = $request->validate(['financier_number' => $numberRules] + $this->rules(), $this->messages(), $this->attributeNames());
+        // بدون اختيار جديد يبقى الربط كما هو، والاسم والمبلغ كما في النموذج
+        if ($type === Financier::TYPE_ASSOCIATION && (! $financier->isAssociation() || $request->filled('allocation'))) {
+            $data = $this->allocationData($request, $allocations, $financier) + $data;
         }
 
         // archive لا يتغير هنا: تعديل ممول مؤرشف يبقيه في الأرشيف
-        $moved = 0;
-        DB::transaction(function () use ($financier, $type, $request, $data, $upload, $receipt, $renumber, &$moved) {
-            $this->saveWithAttachment($financier, ['type' => $type] + $this->financierData($request, $data), $upload, $receipt, $request->user()->id);
-            if ($renumber) {
-                // تحديث مباشر على الجدول: لا يمر بقفل المصروف لأن الرقم الجديد هو نفس الممول
-                $moved = DB::table('records')->where('financier_number', $renumber[0])->update(['financier_number' => $renumber[1]]);
-            }
-        });
-        Record::forgetFundedNumbers();
-        $this->log($request, 'update', 'تم تعديل الممول [ '.$financier->name.' ]'.($renumber ? ' وتغيير رقمه من '.$renumber[0].' إلى '.$renumber[1]." في $moved سجل" : ''));
+        $this->saveWithAttachment($financier, ['type' => $type] + $this->financierData($request, $data), $upload, $receipt, $request->user()->id);
+        $this->log($request, 'update', 'تم تعديل الممول [ '.$financier->name.' ]');
 
-        return $this->backToTab($financier->archive)->with('success', 'تم تعديل بيانات الممول بنجاح'.($renumber ? '، ورقمه الجديد '.Financier::displayNumber($renumber[1]).' وتغير في '.$moved.' حالة' : ''));
+        return $this->backToTab($financier->archive)->with('success', 'تم تعديل بيانات الممول بنجاح');
     }
 
     public function destroy(Request $request, Financier $financier)

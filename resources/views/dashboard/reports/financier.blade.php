@@ -99,7 +99,7 @@
                     <td colspan="12" align="center" style="color: #000;border:0;">
                         <h1>تقرير الممول : {{$financier->name}}</h1>
                         @php $number = \App\Models\Financier::numberParts($financier->financier_number); @endphp
-                        <span>رقم الممول : {{ $number['number'] }}@if ($number['year']) (سنة {{ $number['year'] }})@endif</span>
+                        <span>رقم الممول : {{ $number['number'] }}@if ($financier->allocationLabel()) — رقم التخصيص : {{ $financier->allocationLabel() }}@endif</span>
                     </td>
                 </tr>
                 <tr style="background: #dddddd;">

@@ -184,10 +184,10 @@ class FinancierPageTest extends TestCase
         $this->assertTrue($sheet->getRightToLeft());
         $this->assertCount(4, $rows); // العناوين + ممولان + المجموع
         $this->assertEquals([10, 100], [$rows[1][1], $rows[2][1]]);
-        $this->assertSame(['سنة التخصيص', 'المبلغ ش', 'التكاليف ش', 'المتبقي ش'], [$rows[0][2], $rows[0][6], $rows[0][7], $rows[0][8]]);
-        $this->assertSame('بيانات ناقصة', $rows[1][16]);
-        $this->assertSame('المجموع', $rows[3][3]);
-        $this->assertEquals([500.5, 100, 400.5, 0, 1, 0], array_slice($rows[3], 6, 6));
+        $this->assertSame(['رقم التخصيص', 'سنة التخصيص', 'المبلغ ش', 'التكاليف ش', 'المتبقي ش'], [$rows[0][2], $rows[0][3], $rows[0][7], $rows[0][8], $rows[0][9]]);
+        $this->assertSame('بيانات ناقصة', $rows[1][17]);
+        $this->assertSame('المجموع', $rows[3][4]);
+        $this->assertEquals([500.5, 100, 400.5, 0, 1, 0], array_slice($rows[3], 7, 6));
     }
 
     public function test_export_keeps_a_formula_like_name_as_text(): void
@@ -195,7 +195,7 @@ class FinancierPageTest extends TestCase
         $this->financier('5', ['name' => '=1+1']);
 
         $response = $this->actingAs($this->admin)->post(route('financiers.export'))->assertOk();
-        $cell = IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet()->getCell('D2');
+        $cell = IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet()->getCell('E2');
 
         $this->assertSame('=1+1', $cell->getValue());
         $this->assertSame('s', $cell->getDataType());
@@ -503,7 +503,7 @@ class FinancierPageTest extends TestCase
         $this->assertSame(['988', 2025], array_values(Financier::numberParts('20250988')));
         $response = $this->post(route('financiers.export'))->assertOk();
         $rows = IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet()->toArray(null, false, false);
-        $this->assertEquals([988, 2025], [$rows[2][1], $rows[2][2]]);
+        $this->assertEquals([988, 2025], [$rows[2][1], $rows[2][3]]);
     }
 
     /** ثلاثة حاليين (9 مكتمل، 10 ناقص، 100) وواحد مؤرشف (11). */

@@ -95,7 +95,7 @@ class Record extends Model
     public const TAB_ORDER = [self::STAGE_NEW, self::STAGE_NOMINATION, self::STAGE_DONE, self::STAGE_COMPLETED, self::STAGE_ARCHIVED, self::STAGE_REJECTED, self::PAGE_ALL];
 
     /** صفحات تعرض كل السنوات افتراضياً: «مكتملة» سجلّ منتهٍ، وأغلبه من سنوات سابقة. */
-    public const ALL_YEARS_STAGES = [self::STAGE_DONE, self::STAGE_COMPLETED];
+    public const ALL_YEARS_STAGES = [self::STAGE_COMPLETED];
 
     /** أول سنة في العرض الافتراضي لصفحة؛ 0 = بلا حد. */
     public static function defaultFromYear(): int

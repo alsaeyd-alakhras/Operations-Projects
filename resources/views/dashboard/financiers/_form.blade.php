@@ -9,7 +9,7 @@
 @endpush
 @php
     $linked = $financier->exists && $financier->isAssociation();
-    $numberLocked = $financier->exists && ($linkedCount > 0 || $linked);
+    $numberLocked = $financier->exists && $linkedCount > 0;
     $selectedType = $linked ? \App\Models\Financier::TYPE_ASSOCIATION : old('type', $financier->type);
     // رقم ممول الجمعية يُعرض برقم الموازنة وسنته، والمخزّن لا يتغير
     $number = \App\Models\Financier::numberParts($financier->exists ? $financier->financier_number : null);
@@ -64,27 +64,14 @@
                 <div class="form-group col-md-4">
                     <x-form.input label="الاسم" :value="$financier->name" name="name" placeholder="اسم الممول" required autofocus />
                 </div>
-                <div class="form-group col-md-4" id="fin-alloc-number" hidden>
-                    <label for="fin-alloc-number-value">رقم الموازنة</label>
-                    <input type="text" class="form-control" id="fin-alloc-number-value" readonly placeholder="من التخصيص المختار">
-                    <p class="fin-note" id="fin-alloc-number-year"></p>
-                </div>
-                <div class="form-group col-md-4" id="fin-number-group">
+                <div class="form-group col-md-4" id="fin-number-group" data-suggest-external="{{ \App\Models\Financier::suggestedNumber() }}" data-suggest-association="{{ \App\Models\Financier::suggestedAssociationNumber() }}">
                     @if ($numberLocked)
                         <label for="financier_number">رقم الممول</label>
-                        @if ($number['year'])
-                            <input type="hidden" name="financier_number" value="{{ $financier->financier_number }}">
-                            <input type="text" class="form-control @error('financier_number') is-invalid @enderror" id="financier_number" value="{{ $number['number'] }}" readonly>
-                        @else
-                            <input type="text" class="form-control @error('financier_number') is-invalid @enderror" id="financier_number" name="financier_number" value="{{ $financier->financier_number }}" readonly required>
-                        @endif
+                        <input type="text" class="form-control @error('financier_number') is-invalid @enderror" id="financier_number" name="financier_number" value="{{ $financier->financier_number }}" readonly required>
                         @error('financier_number')
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror
-                        @if ($number['year'])
-                            <p class="fin-note">سنة التخصيص {{ $number['year'] }}</p>
-                        @endif
-                        <p class="fin-note"><i class="fe fe-lock"></i> {{ $linkedCount > 0 ? 'مرتبط بسجلات (عددها '.number_format($linkedCount).')، فلا يمكن تغيير رقمه.' : 'رقم ممول الجمعية لا يتغير.' }}</p>
+                        <p class="fin-note"><i class="fe fe-lock"></i> مرتبط بسجلات (عددها {{ number_format($linkedCount) }})، فلا يمكن تغيير رقمه.</p>
                     @else
                         <x-form.input type="number" min="1" :max="\App\Models\Financier::ASSOCIATION_FLOOR - 1" list="financier_numbers_list" :value="$financier->financier_number" name="financier_number" label="رقم الممول" required />
                         <datalist id="financier_numbers_list">
@@ -97,6 +84,11 @@
                             <button type="button" class="fin-suggest" hidden></button>
                         </div>
                     @endif
+                </div>
+                <div class="form-group col-md-4" id="fin-alloc-number" @if (! $linked) hidden @endif>
+                    <label for="fin-alloc-number-value">رقم التخصيص (رقم الموازنة)</label>
+                    <input type="text" class="form-control" id="fin-alloc-number-value" readonly placeholder="من التخصيص المختار" value="{{ $linked ? $financier->allocation_number : '' }}">
+                    <p class="fin-note" id="fin-alloc-number-year">{{ $linked && $financier->allocation_year ? 'سنة التخصيص '.$financier->allocation_year : '' }}</p>
                 </div>
                 <div class="form-group col-md-4">
                     <x-form.input :value="$financier->stage" name="stage" label="المرحلة (اختياري)" placeholder="" />

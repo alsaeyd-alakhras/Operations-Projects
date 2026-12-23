@@ -18,6 +18,7 @@ class ColumnProfile extends Model
         'date' => 'التاريخ',
         'financier' => 'اسم الممول',
         'financier_number' => 'رقم الممول',
+        'allocation' => 'رقم التخصيص',
         'age' => 'العمر',
         'patient_ID' => 'رقم الهوية',
         'phone_number1' => 'جوال 1',
@@ -59,7 +60,7 @@ class ColumnProfile extends Model
 
     /** مجموعات العرض في نموذج الإنشاء. */
     public const GROUPS = [
-        'أساسية' => ['done', 'date', 'financier', 'financier_number', 'age', 'patient_ID', 'phone_number1', 'phone_number2', 'operation', 'doctor', 'eligible_label', 'branch_name', 'branch_notes', 'management_status', 'nomination_source', 'consent'],
+        'أساسية' => ['done', 'date', 'financier', 'financier_number', 'allocation', 'age', 'patient_ID', 'phone_number1', 'phone_number2', 'operation', 'doctor', 'eligible_label', 'branch_name', 'branch_notes', 'management_status', 'nomination_source', 'consent'],
         'مالية' => ['amount', 'doctor_share', 'anesthesia', 'anesthesiologists_share', 'bed', 'private'],
         'توزيع واجتماعية' => ['address', 'displacement_address', 'displacement_status', 'income_status', 'family_burden', 'distributed'],
         'ملاحظات' => ['notes', 'notes_2', 'user_name'],
@@ -72,6 +73,7 @@ class ColumnProfile extends Model
     /** مفاتيح بيانات DataTables/التصدير التي يجب تفريغها عند منع العمود. */
     public const DATA_KEYS = [
         'financier' => ['financier', 'financier_name'],
+        'allocation' => ['allocation', 'allocation_number', 'allocation_year'],
         'eligible_label' => ['eligible', 'eligible_label'],
         'branch_name' => ['branch_id', 'branch_name', 'branch_name_sql'],
         'management_status' => ['management_status', 'management_status_label', 'management_notes'],

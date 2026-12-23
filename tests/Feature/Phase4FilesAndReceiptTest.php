@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\DisbursementService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\BuildsRecordRequests;
 use Tests\TestCase;
@@ -280,6 +281,26 @@ class Phase4FilesAndReceiptTest extends TestCase
         $financier->delete();
         Storage::disk(Record::CONSENT_DISK)->assertMissing($path);
         $this->assertSame(0, \App\Models\FinancierNotice::where('financier_id', $financier->id)->count());
+    }
+
+    public function test_the_done_table_shows_and_filters_by_the_allocation_number(): void
+    {
+        Financier::create(['financier_number' => '987601', 'name' => 'جمعية أ', 'type' => 'association', 'allocation_year' => 2026, 'allocation_number' => 1268]);
+        Financier::create(['financier_number' => '987602', 'name' => 'جمعية ب', 'type' => 'association', 'allocation_year' => 2025, 'allocation_number' => 1268]);
+        Financier::create(['financier_number' => '987603', 'name' => 'خارجي', 'amount_ils' => 5]);
+        foreach (['987601', '987602', '987603'] as $number) {
+            $this->makeRecord(['done' => 1, 'financier_number' => $number]);
+        }
+        $user = $this->makeUser(['records.view']);
+        $get = fn (array $extra = []) => $this->actingAs($user)->getJson(route('records.done', $extra + ['draw' => 1, 'start' => 0, 'length' => 100]), ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()->json('data');
+
+        $all = collect($get())->pluck('allocation', 'financier_number');
+        $this->assertSame('1268 · 2026', $all['987601']);
+        $this->assertSame('1268 · 2025', $all['987602']);
+        $this->assertNull($all['987603']);
+
+        $filtered = collect($get(['filters' => json_encode(['allocation' => ['values' => ['1268']]])]))->pluck('financier_number')->sort()->values()->all();
+        $this->assertSame(['987601', '987602'], $filtered);
     }
 
     public function test_attachment_and_receipt_can_be_saved_together(): void
