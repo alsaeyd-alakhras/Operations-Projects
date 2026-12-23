@@ -15,6 +15,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -311,31 +312,55 @@ class FinancierController extends Controller
         return UploadedDocument::response($path, $extension, (string) $financier->receipt_name, 'سند القبض', 'receipt-'.$financier->id);
     }
 
-    /** رفع إشعار صرف أو كشف تحويل على الممول (اختياري، ملف في كل مرة، ولأكثر من دفعة). */
+    /** أقصى عدد إشعارات في رفعة واحدة. */
+    private const MAX_NOTICES_PER_UPLOAD = 20;
+
+    /**
+     * رفع إشعارات صرف أو كشوف تحويل على الممول (اختيارية): ملف واحد أو عدة ملفات معاً (notices[]).
+     * تُفحص كلها قبل حفظ أي منها، فإن رُفض ملف لا يُحفظ شيء.
+     */
     public function storeNotice(Request $request, Financier $financier)
     {
         $this->authorize('update', Financier::class);
-        $file = UploadedDocument::file($request, 'notice');
-        $extension = UploadedDocument::verifiedExtension($file, 'notice');
-        UploadedDocument::denyDirectWebAccess(FinancierNotice::DIRECTORY);
-        $path = $file->storeAs(FinancierNotice::DIRECTORY, Str::random(40).'.'.$extension, UploadedDocument::DISK);
-        abort_unless($path, 500, 'تعذر حفظ الملف على السيرفر.');
+        $files = array_values(array_filter(array_merge(
+            Arr::wrap($request->file('notices')),
+            Arr::wrap($request->file('notice')),
+        )));
+        if ($files === []) {
+            throw ValidationException::withMessages(['notices' => UploadedDocument::REASON_MISSING]);
+        }
+        if (count($files) > self::MAX_NOTICES_PER_UPLOAD) {
+            throw ValidationException::withMessages(['notices' => 'الحد الأقصى '.self::MAX_NOTICES_PER_UPLOAD.' ملفاً في المرة الواحدة.']);
+        }
+        $checked = [];
+        foreach ($files as $file) {
+            UploadedDocument::checked($file, 'notices');
+            $checked[] = [$file, UploadedDocument::verifiedExtension($file, 'notices')];
+        }
 
+        UploadedDocument::denyDirectWebAccess(FinancierNotice::DIRECTORY);
+        $stored = [];
         try {
-            $financier->notices()->create([
-                'path' => $path,
-                'name' => mb_substr(UploadedDocument::safeName($file->getClientOriginalName(), $extension, 'إشعار صرف'), 0, 255),
-                'uploaded_by' => $request->user()->id,
-                'uploaded_by_name' => $request->user()->name,
-            ]);
+            foreach ($checked as [$file, $extension]) {
+                $path = $file->storeAs(FinancierNotice::DIRECTORY, Str::random(40).'.'.$extension, UploadedDocument::DISK);
+                abort_unless($path, 500, 'تعذر حفظ الملف على السيرفر.');
+                $stored[] = $path;
+                $financier->notices()->create([
+                    'path' => $path,
+                    'name' => mb_substr(UploadedDocument::safeName($file->getClientOriginalName(), $extension, 'إشعار صرف'), 0, 255),
+                    'uploaded_by' => $request->user()->id,
+                    'uploaded_by_name' => $request->user()->name,
+                ]);
+            }
         } catch (Throwable $exception) {
-            Storage::disk(UploadedDocument::DISK)->delete($path);
+            Storage::disk(UploadedDocument::DISK)->delete($stored);
+            $financier->notices()->whereIn('path', $stored)->delete();
 
             throw $exception;
         }
-        $this->log($request, 'update', 'تم رفع إشعار صرف للممول [ '.$financier->name.' ]');
+        $this->log($request, 'update', 'تم رفع '.count($stored).' إشعار صرف للممول [ '.$financier->name.' ]');
 
-        return redirect()->to(route('financiers.edit', $financier->id).'#notices')->with('success', 'تم رفع الإشعار');
+        return redirect()->to(route('financiers.edit', $financier->id).'#notices')->with('success', 'تم رفع '.count($stored).' ملف');
     }
 
     /** فتح إشعار لمن يعرض الممولين (داخل المتصفح). */
@@ -649,7 +674,7 @@ class FinancierController extends Controller
         return [
             'name' => ['required', 'string', 'max:255'],
             'amount_ils' => ['required', 'numeric', 'between:-99999999.99,99999999.99'],
-            'stage' => ['required', 'string', 'max:255'],
+            'stage' => ['nullable', 'string', 'max:255'],
             'maneger_name' => ['nullable', 'string', 'max:255'],
             'number_cases' => ['nullable', 'integer', 'between:-2147483648,2147483647'],
         ] + array_fill_keys(array_keys(Financier::FLAGS), ['nullable', 'in:on']);
@@ -719,7 +744,7 @@ class FinancierController extends Controller
         if ($request->file('attachment') === null) {
             return null;
         }
-        $file = UploadedDocument::file($request, 'attachment');
+        $file = UploadedDocument::file($request, 'attachment', false);
 
         return [$file, UploadedDocument::verifiedExtension($file, 'attachment')];
     }
@@ -732,7 +757,7 @@ class FinancierController extends Controller
     {
         $upload = null;
         if ($request->file('receipt') !== null) {
-            $file = UploadedDocument::file($request, 'receipt');
+            $file = UploadedDocument::file($request, 'receipt', false);
             $upload = [$file, UploadedDocument::verifiedExtension($file, 'receipt')];
         }
         // يُلزم السند عند تحديد القبض لأول مرة (الممولون المقبوضون سابقاً لا يُطلب منهم عند تعديل غيره)
@@ -804,6 +829,7 @@ class FinancierController extends Controller
             'attachment' => 'مرفق التخصيص',
             'receipt' => 'سند القبض',
             'notice' => 'الإشعار',
+            'notices' => 'الإشعارات',
             'stage' => 'المرحلة',
             'maneger_name' => 'المدير',
             'amount_ils' => 'المبلغ',

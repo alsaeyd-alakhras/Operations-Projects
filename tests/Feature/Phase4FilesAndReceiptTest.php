@@ -282,6 +282,49 @@ class Phase4FilesAndReceiptTest extends TestCase
         $this->assertSame(0, \App\Models\FinancierNotice::where('financier_id', $financier->id)->count());
     }
 
+    public function test_attachment_and_receipt_can_be_saved_together(): void
+    {
+        $editor = $this->makeUser(['financiers.view', 'financiers.update']);
+        $financier = Financier::create(['financier_number' => '987504', 'name' => 'ممول الاثنين', 'stage' => null, 'amount_ils' => 5]);
+
+        $this->actingAs($editor)->put(route('financiers.update', $financier->id), [
+            'financier_number' => '987504', 'name' => 'ممول الاثنين', 'amount_ils' => 5, 'push_project' => 'on',
+            'attachment' => $this->pdf('تخصيص.pdf'), 'receipt' => $this->pdf('سند.pdf'),
+        ])->assertSessionHasNoErrors();
+
+        $financier->refresh();
+        $this->assertNotNull($financier->attachment_path);
+        $this->assertTrue($financier->hasReceipt());
+        $this->assertSame(1, (int) $financier->push_project);
+    }
+
+    public function test_several_notices_upload_together_and_one_bad_file_saves_none(): void
+    {
+        $editor = $this->makeUser(['financiers.view', 'financiers.update']);
+        $financier = Financier::create(['financier_number' => '987503', 'name' => 'ممول عدة إشعارات', 'stage' => 'أولى', 'amount_ils' => 5]);
+
+        $this->actingAs($editor)->post(route('financiers.notices.store', $financier->id), [
+            'notices' => [$this->pdf('أ.pdf'), $this->pdf('ب.pdf'), $this->pdf('ج.pdf')],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(3, $financier->notices()->count());
+
+        // ملف zip حقيقي يُقبل، وملف باسم zip ومحتواه غير ذلك يُرفض كله
+        $path = tempnam(sys_get_temp_dir(), 'zp');
+        $archive = new \ZipArchive;
+        $archive->open($path, \ZipArchive::OVERWRITE);
+        $archive->addFromString('a.txt', 'x');
+        $archive->close();
+        $real = new \Illuminate\Http\UploadedFile($path, 'ملفات.zip', 'application/zip', null, true);
+        $this->actingAs($editor)->post(route('financiers.notices.store', $financier->id), ['notices' => [$real]])->assertSessionHasNoErrors();
+        $this->assertSame(4, $financier->notices()->count());
+
+        $fake = \Illuminate\Http\UploadedFile::fake()->createWithContent('مزيف.zip', 'not a zip');
+        $this->actingAs($editor)->post(route('financiers.notices.store', $financier->id), [
+            'notices' => [$this->pdf('د.pdf'), $fake],
+        ])->assertSessionHasErrors('notices');
+        $this->assertSame(4, $financier->notices()->count());
+    }
+
     public function test_batch_pages_list_filter_edit_and_update_a_batch(): void
     {
         Financier::create(['financier_number' => '987601', 'name' => 'مقبوض', 'push_project' => 1]);

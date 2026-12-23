@@ -194,7 +194,7 @@ class Financier extends Model
     /** ممول أُضيف برقم واسم فقط (من نموذج الحالة أو من أرقام السجلات) ولم تُستكمل بياناته. */
     public function isIncomplete(): bool
     {
-        return blank($this->stage) || is_null($this->amount_ils);
+        return is_null($this->amount_ils);
     }
 
     /**

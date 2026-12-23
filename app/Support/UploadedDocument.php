@@ -22,7 +22,7 @@ class UploadedDocument
     public const MAX_BYTES = 25 * 1024 * 1024;
 
     /** الامتدادات المقبولة في اسم الملف المرفوع. */
-    public const EXTENSIONS = ['pdf', 'jpg', 'jpeg', 'png', 'gif', 'webp', 'doc', 'docx'];
+    public const EXTENSIONS = ['pdf', 'jpg', 'jpeg', 'png', 'gif', 'webp', 'doc', 'docx', 'zip'];
 
     /** امتداد الملف المحفوظ => نوع المحتوى عند الفتح. لا يُحفظ ولا يُفتح غيرها. */
     private const CONTENT_TYPES = [
@@ -33,6 +33,7 @@ class UploadedDocument
         'webp' => 'image/webp',
         'doc' => 'application/msword',
         'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'zip' => 'application/zip',
     ];
 
     private const IMAGES = ['jpg', 'png', 'gif', 'webp'];
@@ -49,7 +50,7 @@ class UploadedDocument
 
     public const REASON_EMPTY = 'الملف فارغ.';
 
-    public const REASON_TYPE = 'نوع الملف غير مسموح. المسموح: PDF أو صورة (JPG وPNG وGIF وWEBP) أو مستند Word.';
+    public const REASON_TYPE = 'نوع الملف غير مسموح. المسموح: PDF أو صورة (JPG وPNG وGIF وWEBP) أو مستند Word أو ملف مضغوط (ZIP).';
 
     public const REASON_CONTENT = 'محتوى الملف لا يطابق امتداده أو الملف تالف.';
 
@@ -73,16 +74,23 @@ class UploadedDocument
     }
 
     /** ملف واحد وصل كاملاً وضمن الحد. @throws ValidationException */
-    public static function file(Request $request, string $field): UploadedFile
+    public static function file(Request $request, string $field, bool $onlyThisFile = true): UploadedFile
     {
         $files = $request->allFiles();
-        if (count($files) > 1 || is_array($files[$field] ?? null)) {
+        if (($onlyThisFile && count($files) > 1) || is_array($files[$field] ?? null)) {
             self::reject($field, self::REASON_ONE_FILE);
         }
         $file = $files[$field] ?? null;
         if (! $file) {
             self::reject($field, self::REASON_MISSING);
         }
+
+        return self::checked($file, $field);
+    }
+
+    /** ملف وصل كاملاً وضمن الحد (يُستخدم أيضاً لعدة ملفات في طلب واحد). @throws ValidationException */
+    public static function checked(UploadedFile $file, string $field): UploadedFile
+    {
         if (! $file->isValid()) {
             self::reject($field, in_array($file->getError(), [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)
                 ? self::REASON_SERVER_LIMIT
@@ -116,6 +124,16 @@ class UploadedDocument
             self::assertPlainDocx($path, $head, $field);
 
             return 'docx';
+        }
+        if ($claimed === 'zip') {
+            // ملف مضغوط يُحفظ ويُنزَّل كما هو ولا يُفتح على السيرفر أبداً
+            $zip = new ZipArchive;
+            if (! str_starts_with($head, "PK\x03\x04") || $zip->open($path, ZipArchive::RDONLY) !== true) {
+                self::reject($field, self::REASON_CONTENT);
+            }
+            $zip->close();
+
+            return 'zip';
         }
         if ($claimed === 'doc') {
             self::assertPlainDoc($path, $head, $field);

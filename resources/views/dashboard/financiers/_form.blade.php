@@ -99,7 +99,7 @@
                     @endif
                 </div>
                 <div class="form-group col-md-4">
-                    <x-form.input :value="$financier->stage" name="stage" label="المرحلة" placeholder="" required />
+                    <x-form.input :value="$financier->stage" name="stage" label="المرحلة (اختياري)" placeholder="" />
                 </div>
                 <div class="form-group col-md-4">
                     <x-form.input :value="$financier->maneger_name" name="maneger_name" label="المدير" placeholder="" />

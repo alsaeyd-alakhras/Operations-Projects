@@ -58,7 +58,7 @@ jQuery(function ($) {
         plain('name', { className: 'sticky', render: function (data, type, row) {
             if (type !== 'display') return data;
             return '<span class="fin-name">' + (data || '') + '</span>' +
-                (row.incomplete ? ' <span class="rec-chip rec-chip--amber fin-incomplete" title="أكمل المرحلة والمبلغ من التعديل">بيانات ناقصة</span>' : '');
+                (row.incomplete ? ' <span class="rec-chip rec-chip--amber fin-incomplete" title="أكمل المبلغ من التعديل">بيانات ناقصة</span>' : '');
         } }),
         plain('type', { render: function (data) { return config.types[data] || ''; } }),
         plain('stage'),

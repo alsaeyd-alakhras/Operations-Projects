@@ -56,7 +56,7 @@
         function syncScope() {
             var state = RecordsTable.getState();
             var limited = state.year === 'recent' && !state.q && $.isEmptyObject(state.filters)
-                && !state.from_date && !state.to_date && !state.from_age && !state.to_age;
+                 && !state.from_date && !state.to_date && !state.from_age && !state.to_age;
             $bar.find('.rec-payout__scope').toggleClass('d-none', !limited).text('المعروض: ' + $bar.data('year-label'));
         }
         function loadCounts() {

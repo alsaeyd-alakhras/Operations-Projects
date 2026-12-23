@@ -40,7 +40,8 @@ class RecordAllPageTest extends TestCase
 
         $counts = $this->actingAs($user)->getJson(route('records.stageCounts'))->json('counts');
         $this->assertSame('all', array_key_last($counts));
-        $this->assertSame(array_sum($counts) - $counts['all'], $counts['all']);
+        // «الكل» بحد العرض الافتراضي، أما «تمت» و«مكتملة» فبعددهما الكامل لكل السنوات
+        $this->assertSame(array_sum(\App\Models\Record::stageCounts(\App\Models\Record::query()->recent())), $counts['all']);
     }
 
     public function test_archived_cases_need_the_archive_ability(): void

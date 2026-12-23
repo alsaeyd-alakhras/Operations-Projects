@@ -28,9 +28,12 @@
             @endforelse
             <form action="{{ route('financiers.notices.store', $financier->id) }}" method="post" enctype="multipart/form-data" class="mt-3">
                 @csrf
-                <input type="file" name="notice" id="notice" class="form-control-file" required accept=".{{ implode(',.', \App\Support\UploadedDocument::EXTENSIONS) }}">
-                <p class="fin-note">PDF أو صورة أو مستند Word، حتى {{ floor(\App\Support\UploadedDocument::uploadLimit() / 1048576) }} ميجابايت. ارفع ملفاً في كل مرة، ويمكنك إضافة أكثر من إشعار.</p>
-                @error('notice')
+                <input type="file" name="notices[]" id="notice" class="form-control-file" multiple required accept=".{{ implode(',.', \App\Support\UploadedDocument::EXTENSIONS) }}">
+                <p class="fin-note">PDF أو صورة أو مستند Word، حتى {{ floor(\App\Support\UploadedDocument::uploadLimit() / 1048576) }} ميجابايت. يمكنك اختيار أكثر من ملف دفعة واحدة (حتى 20)، كل ملف PDF أو صورة أو Word أو ZIP.</p>
+                @error('notices')
+                    <p class="fin-note fin-note--danger">{{ $message }}</p>
+                @enderror
+                @error('notices.*')
                     <p class="fin-note fin-note--danger">{{ $message }}</p>
                 @enderror
                 <button type="submit" class="rec-btn rec-btn--primary"><i class="fe fe-upload"></i> رفع الإشعار</button>
