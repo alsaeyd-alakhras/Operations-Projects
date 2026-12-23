@@ -55,7 +55,7 @@
         // حد السنوات الافتراضي يقيّد الأعداد و«كل المطابق» أيضاً، فيُذكر صراحة
         function syncScope() {
             var state = RecordsTable.getState();
-            var limited = state.year === 'recent' && !state.q && $.isEmptyObject(state.filters)
+            var limited = state.year === 'recent' && !page.params.payment && !state.q && $.isEmptyObject(state.filters)
                  && !state.from_date && !state.to_date && !state.from_age && !state.to_age;
             $bar.find('.rec-payout__scope').toggleClass('d-none', !limited).text('المعروض: ' + $bar.data('year-label'));
         }

@@ -394,7 +394,7 @@ class RecordController extends Controller
 
         // حد العرض الافتراضي يسقط مع أي بحث مقصود: نص، حالة واحدة، فترة، أو فلتر عمود مطبق فعلاً.
         // (q في قوائم قيم الأعمدة هو البحث داخل القائمة، وهو بحث أيضاً)
-        if ($year === Record::YEAR_RECENT && ! in_array($stage, Record::ALL_YEARS_STAGES, true) && ! $filtered && ! $request->filled('q') && ! $request->filled('focus') && ! $this->hasRange($request)) {
+        if ($year === Record::YEAR_RECENT && ! in_array($stage, Record::ALL_YEARS_STAGES, true) && ! in_array($request->input('payment'), ['unfunded', 'ready'], true) && ! $filtered && ! $request->filled('q') && ! $request->filled('focus') && ! $this->hasRange($request)) {
             $query->recent();
         }
     }

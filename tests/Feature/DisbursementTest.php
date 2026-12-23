@@ -261,6 +261,19 @@ class DisbursementTest extends TestCase
         $this->get(route('disbursements.print', $id))->assertOk();
     }
 
+    public function test_payment_chips_look_at_every_year_while_the_plain_done_page_keeps_the_window(): void
+    {
+        config(['records.default_from_year' => 2026]);
+        Financier::create(['financier_number' => '5', 'name' => 'مقبوض', 'push_project' => 1]);
+        $this->done(['financier_number' => '5', 'doctor_share' => 10, 'date' => '2020-03-01']);
+        $this->done(['financier_number' => '5', 'doctor_share' => 10, 'date' => '2026-03-01']);
+        $this->actingAs($this->payer);
+        $get = fn (array $extra) => $this->getJson(route('records.done', $extra + ['year' => 'recent', 'draw' => 1, 'start' => 0, 'length' => 100]), ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()->json('recordsFiltered');
+
+        $this->assertSame(1, $get([]));
+        $this->assertSame(2, $get(['payment' => 'ready']));
+    }
+
     public function test_completed_page_and_its_count_include_every_year_by_default(): void
     {
         config(['records.default_from_year' => 2026]);
