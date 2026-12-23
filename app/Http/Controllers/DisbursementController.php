@@ -79,14 +79,14 @@ class DisbursementController extends Controller
         ] + $extra);
     }
 
-    /** أرقام الحالات القابلة للصرف من كل ما يطابق الفلتر الحالي (عبر كل الصفحات)، لزر «تحديد الكل». */
+    /** أرقام كل ما يطابق الفلتر الحالي عبر الصفحات ولم يُصرف بعد (نفس ما تحدده مربعات الصفوف)، لزر «تحديد الكل». سبب الاستبعاد يظهر في المعاينة. */
     public function selectable(Request $request)
     {
         $this->authorizePayer($request);
         $records = app(RecordController::class)->selectionQuery($request)->get()->unique('id')->values();
-        $plan = $this->service->plan($records);
+        $open = $records->filter(fn (Record $record) => ! $record->disbursement_id);
 
-        return response()->json(['ids' => $plan['eligible']->pluck('id')->all(), 'matched' => $records->count()]);
+        return response()->json(['ids' => $open->pluck('id')->values()->all(), 'matched' => $records->count()]);
     }
 
     public function store(Request $request)

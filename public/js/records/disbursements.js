@@ -150,6 +150,7 @@
             post(config.selectableUrl, $.extend(tableParams(), { mode: 'filter' })).done(function (json) {
                 $.each(json.ids, function (index, id) { selected[id] = true; });
                 syncSelection();
+                if (!json.ids.length) window.alert('لا توجد حالات غير مصروفة في هذا العرض.');
             }).fail(function (xhr) { window.alert(message(xhr)); }).always(function () { $button.prop('disabled', false); });
         });
         $('#payoutClear').on('click', function () { selected = {}; syncSelection(); });

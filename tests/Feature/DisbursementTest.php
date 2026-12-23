@@ -285,7 +285,10 @@ class DisbursementTest extends TestCase
         $this->actingAs($this->payer);
 
         $json = $this->postJson(route('disbursements.selectable'), ['mode' => 'filter', 'stage' => 'done', 'year' => 'recent'])->assertOk()->json();
-        $this->assertEqualsCanonicalizing([$a->id, $b->id], $json['ids']);
+        // كل غير المصروف يُحدد (ومن لم يقبض ممولُه يُستبعد لاحقاً في المعاينة بسببه)
+        $this->assertCount(3, $json['ids']);
+        $this->assertContains($a->id, $json['ids']);
+        $this->assertContains($b->id, $json['ids']);
         $this->assertSame(3, $json['matched']);
 
         $this->actingAs($this->makeUser(['records.view']))->postJson(route('disbursements.selectable'), ['mode' => 'filter', 'stage' => 'done'])->assertForbidden();
