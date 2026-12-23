@@ -308,7 +308,7 @@ class FinancierPageTest extends TestCase
     {
         $financier = Financier::create(['financier_number' => '60', 'name' => 'جمعية', 'type' => 'association', 'allocation_year' => 2026, 'allocation_number' => 1286, 'amount_ils' => 5]);
 
-        $this->actingAs($this->admin)->put(route('financiers.update', $financier->id), $this->form(['financier_number' => 60, 'type' => 'association', 'to_external' => 1]))->assertSessionHasNoErrors();
+        $this->actingAs($this->admin)->put(route('financiers.update', $financier->id), $this->form(['financier_number' => 60, 'type' => 'external']))->assertSessionHasNoErrors();
 
         $this->assertDatabaseHas('financiers', ['id' => $financier->id, 'type' => 'external', 'allocation_year' => null, 'allocation_number' => null, 'financier_number' => '60']);
     }

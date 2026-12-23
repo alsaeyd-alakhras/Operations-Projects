@@ -37,6 +37,7 @@ Route::group([
     // صرف الأطباء (المتحكم يفحص الصلاحيات)
     Route::post('disbursements/counts', [DisbursementController::class, 'counts'])->name('disbursements.counts');
     Route::post('disbursements/preview', [DisbursementController::class, 'preview'])->name('disbursements.preview');
+    Route::post('disbursements/selectable', [DisbursementController::class, 'selectable'])->name('disbursements.selectable');
     Route::get('disbursements/{disbursement}/print', [DisbursementController::class, 'print'])->whereNumber('disbursement')->name('disbursements.print');
     Route::resource('disbursements', DisbursementController::class)->only(['index', 'store', 'show', 'edit', 'update', 'destroy'])->whereNumber('disbursement');
 

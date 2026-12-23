@@ -2,6 +2,15 @@
 jQuery(function ($) {
     'use strict';
 
+    // أسماء الملفات المختارة داخل منطقة الرفع
+    $('.fin-file__input').on('change', function () {
+        var $box = $(this).closest('.fin-file'), $name = $box.find('strong');
+        var names = $.map(this.files, function (file) { return file.name; });
+        $box.toggleClass('has-file', names.length > 0);
+        $name.text(names.length ? names.join('، ') : $name.data('empty'));
+    }).on('dragenter dragover', function () { $(this).closest('.fin-file').addClass('is-over'); })
+      .on('dragleave drop', function () { $(this).closest('.fin-file').removeClass('is-over'); });
+
     initAllocation();
 
     var $check = $('#fin-number-check');
@@ -165,6 +174,13 @@ function initAllocation() {
     }
 
     function toggle(show) {
+        if (linked) {
+            // ممول مربوط: التبديل يخفي التخصيص ويفصله عند الحفظ، والرجوع يعيده بلا فقد شيء
+            $('#fin-linked-info').prop('hidden', !show);
+            $('#fin-detach-note').prop('hidden', show);
+            $budgetGroup.prop('hidden', !show);
+            return;
+        }
         $box.prop('hidden', !show);
         $select.prop('disabled', !show);
         // رقم الممول عادي وله ترقيمه المقترح حسب النوع، ورقم التخصيص حقل آخر يأتي من التخصيص المختار

@@ -14,6 +14,7 @@
     @if ($mayDisburse)
         <div class="rec-payout__actions">
             <button type="button" class="rec-btn" id="payoutSelectPage">تحديد الصفحة</button>
+            <button type="button" class="rec-btn" id="payoutSelectAll">تحديد الكل <b></b></button>
             <button type="button" class="rec-btn d-none" id="payoutClear">إلغاء التحديد</button>
             <button type="button" class="rec-btn rec-btn--primary" id="payoutSelected" disabled>صرف المحدد (<b>0</b>)</button>
             <button type="button" class="rec-btn" id="payoutFilter">صرف كل المطابق للفلتر</button>

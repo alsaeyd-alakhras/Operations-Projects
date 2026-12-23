@@ -5,6 +5,7 @@
         'canDisburse' => $payoutMayDisburse,
         'countsUrl' => route('disbursements.counts'),
         'previewUrl' => $payoutMayDisburse ? route('disbursements.preview') : null,
+        'selectableUrl' => $payoutMayDisburse ? route('disbursements.selectable') : null,
         'storeUrl' => $payoutMayDisburse ? route('disbursements.store') : null,
         'batchUrl' => $payoutMayDisburse ? route('disbursements.show', 0) : null,
     ];

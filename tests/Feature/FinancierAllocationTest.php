@@ -144,7 +144,7 @@ class FinancierAllocationTest extends TestCase
 
         // حفظ بدون اختيار (وبدون اتصال بالبرنامج): النوع والرقم ثابتان، والاسم والمبلغ من النموذج
         $this->actingAs($this->admin)->put(route('financiers.update', $financier->id), $this->form([
-            'type' => 'external', 'financier_number' => '20260988', 'name' => 'اسم المستخدم', 'amount_ils' => 750, 'stage' => 'ثانية',
+            'financier_number' => '20260988', 'name' => 'اسم المستخدم', 'amount_ils' => 750, 'stage' => 'ثانية',
         ]))->assertSessionHasNoErrors();
         $this->assertDatabaseHas('financiers', ['id' => $financier->id, 'financier_number' => '20260988', 'type' => 'association', 'name' => 'اسم المستخدم', 'amount_ils' => 750, 'stage' => 'ثانية', 'allocation_number' => 988]);
         Http::assertNothingSent();
@@ -160,8 +160,12 @@ class FinancierAllocationTest extends TestCase
         $this->put(route('financiers.update', $financier->id), $this->form(['type' => 'association', 'financier_number' => '20260988', 'allocation' => '2026-988', 'name' => 'المحدث', 'amount_ils' => 800]))->assertSessionHasNoErrors();
         $this->assertDatabaseHas('financiers', ['id' => $financier->id, 'financier_number' => '20260988', 'allocation_number' => 988, 'name' => 'المحدث']);
 
-        $this->get(route('financiers.edit', $financier->id))->assertOk()->assertSee('مربوط بتخصيص')
+        $this->get(route('financiers.edit', $financier->id))->assertOk()->assertSee('التخصيص الحالي')
             ->assertSee('value="20260988"', false)->assertSee('placeholder="من التخصيص المختار" value="988"', false)->assertSee('سنة التخصيص 2026');
+
+        // اختيار «خارجي» صراحة يفصله عن التخصيص
+        $this->put(route('financiers.update', $financier->id), $this->form(['type' => 'external', 'financier_number' => '20260988']))->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('financiers', ['id' => $financier->id, 'type' => 'external', 'allocation_year' => null, 'allocation_number' => null]);
     }
 
     public function test_an_old_allocations_program_is_filtered_and_capped_here(): void

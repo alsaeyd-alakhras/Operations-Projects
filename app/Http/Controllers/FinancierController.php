@@ -399,9 +399,9 @@ class FinancierController extends Controller
     {
         $this->authorize('update', Financier::class);
         // النوع يتغير بحرية: الخارجي يُربط بتخصيص، وممول الجمعية يُحوَّل إلى خارجي (يُفصل عن التخصيص)
-        $type = $financier->isAssociation()
-            ? ($request->boolean('to_external') ? Financier::TYPE_EXTERNAL : Financier::TYPE_ASSOCIATION)
-            : $this->requestedType($request);
+        $type = $request->filled('type')
+            ? $this->requestedType($request)
+            : ($financier->isAssociation() ? Financier::TYPE_ASSOCIATION : Financier::TYPE_EXTERNAL);
         $upload = $this->checkedAttachment($request);
         $receipt = $this->checkedReceipt($request, $financier);
 

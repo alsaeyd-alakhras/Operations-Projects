@@ -275,6 +275,22 @@ class DisbursementTest extends TestCase
         $this->assertSame(1, $get(['year' => '2024', 'payment' => 'ready']));
     }
 
+    public function test_select_all_returns_every_payable_case_across_pages(): void
+    {
+        Financier::create(['financier_number' => '5', 'name' => 'مقبوض', 'push_project' => 1]);
+        $a = $this->done(['financier_number' => '5', 'doctor_share' => 10, 'date' => '2026-03-01']);
+        $b = $this->done(['financier_number' => '5', 'doctor_share' => 10, 'date' => '2026-03-02']);
+        Financier::create(['financier_number' => '6', 'name' => 'لم يقبض', 'push_project' => 0]);
+        $this->done(['financier_number' => '6', 'doctor_share' => 10, 'date' => '2026-03-03']); // الممول لم يقبض
+        $this->actingAs($this->payer);
+
+        $json = $this->postJson(route('disbursements.selectable'), ['mode' => 'filter', 'stage' => 'done', 'year' => 'recent'])->assertOk()->json();
+        $this->assertEqualsCanonicalizing([$a->id, $b->id], $json['ids']);
+        $this->assertSame(3, $json['matched']);
+
+        $this->actingAs($this->makeUser(['records.view']))->postJson(route('disbursements.selectable'), ['mode' => 'filter', 'stage' => 'done'])->assertForbidden();
+    }
+
     public function test_completed_page_and_its_count_include_every_year_by_default(): void
     {
         config(['records.default_from_year' => 2026]);

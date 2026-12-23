@@ -79,6 +79,16 @@ class DisbursementController extends Controller
         ] + $extra);
     }
 
+    /** أرقام الحالات القابلة للصرف من كل ما يطابق الفلتر الحالي (عبر كل الصفحات)، لزر «تحديد الكل». */
+    public function selectable(Request $request)
+    {
+        $this->authorizePayer($request);
+        $records = app(RecordController::class)->selectionQuery($request)->get()->unique('id')->values();
+        $plan = $this->service->plan($records);
+
+        return response()->json(['ids' => $plan['eligible']->pluck('id')->all(), 'matched' => $records->count()]);
+    }
+
     public function store(Request $request)
     {
         $this->authorizePayer($request);

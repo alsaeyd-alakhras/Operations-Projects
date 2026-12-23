@@ -132,6 +132,7 @@
                 if (name) $(name).prepend($('<input type="checkbox" class="rec-payout__check" aria-label="تحديد للصرف">').val(id));
                 if (actions) $(actions).append($('<button type="button" class="btn btn-sm p-1 btn-icon text-success rec-payout__row" title="صرف هذه الحالة" aria-label="صرف هذه الحالة"><i class="fe fe-credit-card"></i></button>').attr('data-id', id));
             });
+            $('#payoutSelectAll b').text('(' + number(page.table.page.info().recordsDisplay) + ')');
             syncSelection();
         }
         $table.on('draw.dt', decorate);
@@ -142,6 +143,14 @@
         $('#payoutSelectPage').on('click', function () {
             $table.find('.rec-payout__check').each(function () { selected[this.value] = true; });
             syncSelection();
+        });
+        // تحديد كل المطابق للفلتر عبر الصفحات (القابل للصرف فقط)
+        $('#payoutSelectAll').on('click', function () {
+            var $button = $(this).prop('disabled', true);
+            post(config.selectableUrl, $.extend(tableParams(), { mode: 'filter' })).done(function (json) {
+                $.each(json.ids, function (index, id) { selected[id] = true; });
+                syncSelection();
+            }).fail(function (xhr) { window.alert(message(xhr)); }).always(function () { $button.prop('disabled', false); });
         });
         $('#payoutClear').on('click', function () { selected = {}; syncSelection(); });
 
