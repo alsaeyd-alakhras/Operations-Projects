@@ -286,22 +286,31 @@ class FinancierPageTest extends TestCase
         $this->assertDatabaseHas('financiers', ['id' => $financier->id, 'archive' => 0]);
     }
 
-    public function test_a_number_linked_to_records_cannot_be_changed(): void
+    public function test_a_number_linked_to_records_can_be_changed_and_follows_into_the_records(): void
     {
         $financier = $this->financier('40');
-        $record = $this->makeRecord(['financier_number' => '40']);
-        $before = (array) DB::table('records')->find($record->id);
+        $this->financier('42');
+        $paid = $this->makeRecord(['financier_number' => '40', 'done' => 1, 'disbursement_id' => 5, 'paid_amount' => 10]);
+        $other = $this->makeRecord(['financier_number' => '43']);
 
-        $this->actingAs($this->admin)->put(route('financiers.update', $financier->id), $this->form(['financier_number' => 41]))
+        // رقم مستخدم عند ممول آخر مرفوض
+        $this->actingAs($this->admin)->put(route('financiers.update', $financier->id), $this->form(['financier_number' => 42]))
             ->assertSessionHasErrors('financier_number');
-        $this->assertDatabaseHas('financiers', ['id' => $financier->id, 'financier_number' => '40', 'name' => 'ممول']);
+        $this->assertSame('40', DB::table('records')->where('id', $paid->id)->value('financier_number'));
 
-        // باقي الحقول تُعدل والرقم كما هو
-        $this->put(route('financiers.update', $financier->id), $this->form(['financier_number' => '40', 'name' => 'معدل']))->assertSessionHasNoErrors();
-        $this->assertDatabaseHas('financiers', ['id' => $financier->id, 'financier_number' => '40', 'name' => 'معدل']);
-        $this->assertSame($before, (array) DB::table('records')->find($record->id));
+        $this->put(route('financiers.update', $financier->id), $this->form(['financier_number' => 41, 'name' => 'معدل']))->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('financiers', ['id' => $financier->id, 'financier_number' => '41', 'name' => 'معدل']);
+        $this->assertSame('41', DB::table('records')->where('id', $paid->id)->value('financier_number'));
+        $this->assertSame('43', DB::table('records')->where('id', $other->id)->value('financier_number'));
+    }
 
-        $this->get(route('financiers.edit', $financier->id))->assertOk()->assertSee('readonly', false)->assertDontSee('fin-number-check');
+    public function test_an_association_financier_can_be_turned_into_an_external_one(): void
+    {
+        $financier = Financier::create(['financier_number' => '60', 'name' => 'جمعية', 'type' => 'association', 'allocation_year' => 2026, 'allocation_number' => 1286, 'amount_ils' => 5]);
+
+        $this->actingAs($this->admin)->put(route('financiers.update', $financier->id), $this->form(['financier_number' => 60, 'type' => 'association', 'to_external' => 1]))->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('financiers', ['id' => $financier->id, 'type' => 'external', 'allocation_year' => null, 'allocation_number' => null, 'financier_number' => '60']);
     }
 
     public function test_an_unlinked_number_can_be_changed_to_a_free_one(): void

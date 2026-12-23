@@ -23,7 +23,7 @@ jQuery(function ($) {
             if (!unchanged && number && json.exists) {
                 show('هذا الرقم مستخدم لممول آخر.', true);
             } else if (!unchanged && number && json.records_count > 0) {
-                confirmText = 'الرقم ' + number + ' مستخدم في ' + json.records_count + ' حالة بلا ممول. سترتبط بهذا الممول، ولن يمكن تغيير رقمه بعد الحفظ.';
+                confirmText = 'الرقم ' + number + ' مستخدم في ' + json.records_count + ' حالة بلا ممول. سترتبط بهذا الممول.';
                 show(confirmText);
             } else {
                 show('');

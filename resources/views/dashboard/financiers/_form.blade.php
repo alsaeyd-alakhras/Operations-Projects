@@ -9,7 +9,7 @@
 @endpush
 @php
     $linked = $financier->exists && $financier->isAssociation();
-    $numberLocked = $financier->exists && $linkedCount > 0;
+    $numberLocked = false;
     $selectedType = $linked ? \App\Models\Financier::TYPE_ASSOCIATION : old('type', $financier->type);
     // رقم ممول الجمعية يُعرض برقم الموازنة وسنته، والمخزّن لا يتغير
     $number = \App\Models\Financier::numberParts($financier->exists ? $financier->financier_number : null);
@@ -24,6 +24,7 @@
                     <span class="rec-chip">{{ $financier->type_label }}</span>
                     مربوط بتخصيص رقم الموازنة {{ $financier->allocation_number }} لسنة {{ $financier->allocation_year }}. يمكنك تعديل الاسم والمبلغ، أما رقم الموازنة فلا يتغير.
                 </p>
+                <label class="rec-check" for="to_external"><input type="checkbox" id="to_external" name="to_external" value="1"> <span>تحويل إلى ممول خارجي (يُفصل عن التخصيص)</span></label>
                 <button type="button" class="fin-suggest" id="fin-allocation-refresh">تحديث الاسم والمبلغ من برنامج التخصيصات</button>
             @else
                 <div class="fin-types">
@@ -73,12 +74,15 @@
                         @enderror
                         <p class="fin-note"><i class="fe fe-lock"></i> مرتبط بسجلات (عددها {{ number_format($linkedCount) }})، فلا يمكن تغيير رقمه.</p>
                     @else
-                        <x-form.input type="number" min="1" :max="\App\Models\Financier::ASSOCIATION_FLOOR - 1" list="financier_numbers_list" :value="$financier->financier_number" name="financier_number" label="رقم الممول" required />
+                        <x-form.input type="number" min="1" list="financier_numbers_list" :value="$financier->financier_number" name="financier_number" label="رقم الممول" required />
                         <datalist id="financier_numbers_list">
                             @foreach ($orphanNumbers as $orphanNumber)
                                 <option value="{{ $orphanNumber }}">
                             @endforeach
                         </datalist>
+                        @if ($financier->exists && $linkedCount > 0)
+                            <p class="fin-note"><i class="fe fe-repeat"></i> عند تغيير الرقم يتغير في كل حالاته (عددها {{ number_format($linkedCount) }}).</p>
+                        @endif
                         <div id="fin-number-check" data-url="{{ route('financiers.checkNumber') }}" data-except="{{ $financier->id }}" data-original="{{ $financier->financier_number && $financier->exists ? $financier->financier_number : '' }}">
                             <p class="fin-note fin-note--warn" role="alert" hidden></p>
                             <button type="button" class="fin-suggest" hidden></button>
